@@ -105,8 +105,10 @@ func _check_cover() -> void:
 	UI.go(self, "free_ride")
 	var cover: ColorRect = UI._cover
 	var world = null
+	var named := false  # seen while loading: a slow frame can end the fade before the loop below does
 	for i in 600:
 		await process_frame
+		named = named or (cover.visible and UI._loading.visible and not UI._loading_title.text.is_empty())
 		world = current_scene if current_scene and current_scene.has_signal("loaded") else null
 		if world and world.is_loaded:
 			break
@@ -116,7 +118,7 @@ func _check_cover() -> void:
 	if world == null or not world.is_loaded:
 		_fail("the ride never loaded through UI.go")
 		return
-	if not UI._loading.visible or UI._loading_title.text.is_empty():
+	if not named:
 		_fail("no route name on the loading cover")
 	if await _frames_until_uncovered(cover) > 60:
 		_fail("the cover stayed up after the world loaded")

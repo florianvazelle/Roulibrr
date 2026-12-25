@@ -32,7 +32,7 @@ Run the suite as `timeout 500 godot --headless -s tests/run_tests.gd > log 2>&1`
 
 ## 6. Integration
 
-- [ ] 6.1 Run `just test` and `openspec validate free-ride-trainer-feel --strict`. Verify both pass.
+- [x] 6.1 Run `just test` and `openspec validate free-ride-trainer-feel --strict`. Verify both pass.
 - [ ] 6.2 Ride a real FTMS trainer (needs the rider): a flat, a climb, a descent, shifts up and down, a stop on the climb and a pause. Verify with F3 that grades are sent, that gears change the feel without lag, and that the pedals free up when stopping.
 
 ## Workflow follow-up
