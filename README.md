@@ -79,7 +79,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 - **Power meters** (Cycling Power) and **heart rate** straps
 - **Spin-down calibration**, trainer mass and max grade
 - **Calm reconnection** when a trainer drops or sleeps
-- **Virtual shifting** with 24 gears
+- **Virtual shifting** with 24 gears, felt relative to the real gear your bike stays in
 - **Zwift Click** style controllers to shift, or + and − buttons
 - A list of **33 supported trainers**, with what's tested
 - A **demo mode** with a simulated trainer

@@ -77,13 +77,14 @@ func test_heart_rate_formats(t) -> void:
 
 func test_control_encoding(t) -> void:
 	t.check(BleProtocol.target_power(225) == _bytes([0x05, 0xE1, 0x00]), "target power 225 W")
-	t.check(BleProtocol.simulation(4.0) == _bytes([0x11, 0, 0, 0x90, 0x01, 40, 51]), "simulation 4 %")
+	t.check(BleProtocol.simulation(4.0) == _bytes([0x11, 0, 0, 0x90, 0x01, 40, 20]), "simulation 4 %")
 
 
 func test_grade_scaling(t) -> void:
-	t.check(BleProtocol.trainer_grade(8.0, 0.5) == 4.0, "8 % at default difficulty is 4 %")
-	t.check(BleProtocol.trainer_grade(30.0, 1.0) == 20.0, "clamped to 20 %")
-	t.check(BleProtocol.trainer_grade(-30.0, 1.0) == -10.0, "clamped to -10 %")
+	t.check(BleProtocol.trainer_grade(8.0, 0.75) == 6.0, "8 % at default difficulty is 6 %")
+	t.check(BleProtocol.trainer_grade(-8.0, 0.75) == -3.0, "-8 % is softened to -3 %")
+	t.check(BleProtocol.trainer_grade(30.0, 1.0) == 15.0, "clamped to 15 %")
+	t.check(BleProtocol.trainer_grade(-40.0, 1.0) == -15.0, "clamped to -15 %")
 	t.check(is_equal_approx(BleProtocol.trainer_grade(6.0, 1.0, 20.0, 90.0 / 75.0), 7.2), "90 kg on a 75 kg trainer: 7.2 %")
 	t.check(BleProtocol.trainer_grade(18.0, 1.0, 12.0) == 12.0, "capped at a 12 % max grade")
 
@@ -221,7 +222,7 @@ func test_ftms_pairing_and_control(t) -> void:
 	var backend: FakeBackend = service.backend
 	t.check(service.trainer.controllable and service.trainer.kind_label() == "controllable trainer", "controllable")
 	t.check(backend.writes[0] == BleProtocol.request_control() and backend.writes[1] == BleProtocol.start(), "control requested then started")
-	t.check(backend.writes.back() == BleProtocol.simulation(0.0, 0.0), "pending flat grade sent once control granted (gears wait for cadence)")
+	t.check(backend.writes.back() == BleProtocol.simulation(0.0, 0.0), "pending flat grade sent once control granted")
 	t.check(service.remembered.trainer.name == "KICKR", "last trainer remembered")
 	backend.notified.emit("1", "2ad2", _bytes([0x44, 0x00, 0xA8, 0x0C, 0xB4, 0x00, 0xFA, 0x00]))
 	t.check(service.live_values().power == 250, "live power")
@@ -340,7 +341,7 @@ func test_trainer_details_persist(t) -> void:
 	var service := _service(t)
 	JsonFile.write(service.settings_path, {"grade_difficulty": 0.5, "virtual_shifting": false})
 	service.load_settings()
-	t.check(service.trainer_mass_kg == 0.0 and service.max_grade == 20.0 and not service.show_all_devices, "old settings file loads defaults")
+	t.check(service.trainer_mass_kg == 0.0 and service.max_grade == 15.0 and not service.show_all_devices, "old settings file loads defaults")
 	t.check(service.virtual_shifting, "an older build's virtual_shifting false is ignored: on by default")
 	service.set_trainer_mass(75.0)
 	service.set_max_grade(12.0)
@@ -358,8 +359,12 @@ func test_trainer_details_persist(t) -> void:
 	service.rider_mass_kg = 90.0
 	service.set_trainer_mass(75.0)
 	service.set_grade_difficulty(1.0)
-	service.set_mode(TrainerService.Mode.SIMULATION)
+	service.set_virtual_shifting(false)
+	var now := _clocked(service)
 	service.set_road_grade(6.0)
+	_pedal(service, 90, 200)
+	service._process(0.0)
+	now[0] += 2.0
 	service.set_mode(TrainerService.Mode.SIMULATION)
 	t.check((service.backend as FakeBackend).writes.back() == BleProtocol.simulation(7.2), "7.2 %% sent, got %s" % [(service.backend as FakeBackend).writes.back()])
 	service.free()
@@ -641,36 +646,196 @@ func test_heavier_rider_harder_gear(t) -> void:
 	service.free()
 
 
-func test_virtual_shifting_drives_erg(t) -> void:
+func _pedal(service: TrainerService, cadence: float, power: int) -> void:
+	var b := _bytes([0x44, 0x00, 0xA8, 0x0C, 0, 0, 0, 0])
+	b.encode_u16(4, roundi(cadence * 2.0))
+	b.encode_s16(6, power)
+	service.backend.notified.emit("1", "2ad2", b)
+
+
+## Grade (%) of the last simulation command.
+func _sent_grade(service: TrainerService) -> float:
+	var b: PackedByteArray = service.backend.writes.back()
+	return b.decode_s16(3) / 100.0 if b[0] == BleProtocol.OP_SIMULATION else NAN
+
+
+## A granted trainer whose rider has pedalled long enough to feel the whole grade.
+func _riding(t) -> Array:
 	var service := _service(t)
+	var now := _clocked(service)
 	_granted(service)
+	_pedal(service, 90, 200)
+	service._process(0.0)
+	now[0] += 10.0
+	_pedal(service, 90, 200)
+	return [service, now]
+
+
+func test_gear_grade(t) -> void:
+	var real := 50 / 17.0
+	t.check(is_equal_approx(TrainerService.gear_grade(12, TrainerService.gear_ratio(12), 8.0, 84.0, 4.5), 4.5), "the real gear leaves the grade alone")
+	for c in [[14, 3.13], [17, 4.61], [20, 6.35]]:
+		var grade := TrainerService.gear_grade(c[0], real, 4.0, 84.0, 4.5)
+		t.check(absf(grade - c[1]) < 0.02, "gear %d on 4.5 %%: %.2f" % [c[0], grade])
+	for g in range(2, 25):
+		t.check(TrainerService.gear_grade(g, real, 9.0, 84.0, 0.0) > TrainerService.gear_grade(g - 1, real, 9.0, 84.0, 0.0), "gear %d is harder on the flat" % g)
+	t.check(TrainerService.gear_grade(24, 20 / 40.0, 4.0, 84.0, 15.0) == 40.0, "capped at 40 %")
+	for g in [1, 24]:
+		for speed in [0.0, 25.0]:
+			var grade := TrainerService.gear_grade(g, real, speed, 84.0, -15.0)
+			t.check(grade >= -25.0 and grade <= 40.0, "gear %d at %d m/s stays in range: %.2f" % [g, speed, grade])
+
+
+func test_real_gear(t) -> void:
+	var service := _service(t)
+	t.check(service.real_chainring == 50 and service.real_cog == 17 and service.gear == 17, "50x17 by default, starting in gear 17")
+	service.set_real_gear(50, 14)
+	t.check(service.gear == 19, "50x14 starts in gear 19, got %d" % service.gear)
+	service.set_real_gear(34, 14)
+	t.check(service.gear == 15, "34x14 starts in gear 15, got %d" % service.gear)
+	var again := TrainerService.new()
+	again.settings_path = service.settings_path
+	again.load_settings()
+	t.check(again.real_chainring == 34 and again.real_cog == 14 and again.gear == 15, "kept on the device")
+	JsonFile.write(service.settings_path, {"grade_difficulty": 0.5, "max_grade": 20.0, "real_chainring": 500, "real_cog": 0})
+	again.load_settings()
+	t.check(again.real_chainring == 60 and again.real_cog == 9, "clamped on load")
+	t.check(again.grade_difficulty == 0.5 and again.max_grade == 20.0, "an older build's values are kept")
+	JsonFile.write(service.settings_path, {"gears": true})
+	again.load_settings()
+	t.check(again.real_chainring == 50 and again.real_cog == 17 and again.grade_difficulty == 0.75 and again.max_grade == 15.0, "defaults without the keys")
+	again.free()
+	service.free()
+
+
+func test_virtual_shifting_drives_grade(t) -> void:
+	var ride := _riding(t)
+	var service: TrainerService = ride[0]
+	var now: Array = ride[1]
 	var backend: FakeBackend = service.backend
-	service.set_mode(TrainerService.Mode.SIMULATION)
-	t.check(service.gears_active() and service.gear == 12, "on by default in simulation, starting in gear 12")
+	t.check(service.gears_active() and service.gear == 17, "on by default in simulation, starting in gear 17")
 	t.check(service.gears_off_reason() == "", "no off reason while in use")
-	t.check(backend.writes.back()[0] == BleProtocol.OP_SIMULATION, "no cadence yet: still the grade")
-	backend.notified.emit("1", "2ad2", _bytes([0x44, 0x00, 0xA8, 0x0C, 0xB4, 0x00, 0xFA, 0x00]))  # 90 rpm
+	backend.writes.clear()
+	service.set_road_grade(6.0, 4.0)
+	var before := _sent_grade(service)
+	t.check(absf(before - TrainerService.gear_grade(17, 50 / 17.0, 4.0, service.rider_mass_kg, 4.5)) < 0.01, "gear 17 on 6 %%, got %.2f" % before)
+	now[0] += 1.0
 	service.shift(1)
-	t.check(backend.writes.back() == BleProtocol.target_power(TrainerService.gear_watts(13, 90, service.rider_mass_kg, 0.0)), "gear 13 target")
+	t.check(_sent_grade(service) > before, "gear 18 is harder")
+	service.trainer.values.erase("cadence")
+	before = _sent_grade(service)
+	now[0] += 1.0
+	service.shift(1)
+	t.check(_sent_grade(service) > before, "and gear 19, with no cadence")
+	t.check(backend.writes.all(func(b): return b[0] == BleProtocol.OP_SIMULATION), "never a power target")
 	for i in 30:
 		service.shift(1)
 	t.check(service.gear == 24, "top gear stays 24")
 	service.set_virtual_shifting(false)
 	t.check(not service.gears_active() and service.gears_off_reason() == "switch off", "switch off")
-	t.check(backend.writes.back()[0] == BleProtocol.OP_SIMULATION, "switch off: the scaled grade is sent")
+	t.check(_sent_grade(service) == 4.5, "switch off: the scaled grade is sent, got %s" % _sent_grade(service))
 	var again := TrainerService.new()
 	again.settings_path = DIR + "/settings.json"
 	again.load_settings()
-	t.check(not again.virtual_shifting and again.grade_difficulty == 0.5, "switch kept beside grade difficulty")
+	t.check(not again.virtual_shifting and again.grade_difficulty == 0.75, "switch kept beside grade difficulty")
 	t.check(JsonFile.read(DIR + "/settings.json").get("gears") == false, "stored under the new gears key")
 	again.free()
 	service.set_virtual_shifting(true)
+	service.set_trainer_mass(75.0)
+	var by_weight := []
+	for kg in [60.0, 90.0]:
+		service.rider_mass_kg = kg
+		service.set_mode(TrainerService.Mode.SIMULATION)
+		by_weight.append(_sent_grade(service))
+	t.check(by_weight[1] > by_weight[0], "a heavier rider than the trainer assumes gets a steeper grade: %s" % [by_weight])
 	service.set_mode(TrainerService.Mode.ERG)
 	t.check(not service.gears_active() and service.gears_off_reason() == "ERG on", "not while ERG is on")
 	service.free()
 	var none := TrainerService.new()
 	t.check(none.gears_off_reason() == "no controllable trainer", "no trainer, no gears")
 	none.free()
+
+
+func test_freewheel(t) -> void:
+	var service := _service(t)
+	var now := _clocked(service)
+	_granted(service)
+	service.set_virtual_shifting(false)
+	service.set_grade_difficulty(1.0)
+	var send := func(cadence: float, power: int) -> float:
+		_pedal(service, cadence, power)
+		service.set_road_grade(6.0)
+		return _sent_grade(service)
+	now[0] = 10.0
+	t.check(send.call(0, 0) == 0.0, "not pedalling on a climb: flat")
+	now[0] = 20.0
+	t.check(send.call(80, 200) == 0.0, "starts from flat")
+	now[0] = 21.0
+	t.check(send.call(80, 200) == 3.0, "half after 1 s, got %s" % _sent_grade(service))
+	now[0] = 22.0
+	t.check(send.call(80, 200) == 6.0, "all of it after 2 s, got %s" % _sent_grade(service))
+	now[0] = 22.3
+	t.check(send.call(0, 60) == 6.0, "60 W at 0 rpm is still pedalling")
+	t.check(send.call(0, 25) == 0.0, "25 W at 0 rpm is the flywheel: flat within 250 ms, got %s" % _sent_grade(service))
+	now[0] = 30.0
+	service.set_road_grade(-6.0)
+	t.check(_sent_grade(service) == -3.0, "descents pass through while coasting")
+	_pedal(service, 0, 0)  # fresh data, so the trainer is not silent
+	service.trainer.values = {"power": 100}
+	t.check(not service._is_coasting(), "100 W with no cadence is pedalling")
+	service.trainer.values = {"power": 3}
+	t.check(service._is_coasting(), "3 W with no cadence is not")
+	_pedal(service, 90, 200)
+	t.check(not service._is_coasting(), "pedalling")
+	now[0] += TrainerService.QUIET_SECONDS
+	t.check(service._is_coasting(), "a silent trainer is coasting")
+	service.free()
+
+
+func test_simulation_send_rate(t) -> void:
+	var ride := _riding(t)
+	var service: TrainerService = ride[0]
+	var now: Array = ride[1]
+	var backend: FakeBackend = service.backend
+	service.set_road_grade(4.0, 5.0)
+	backend.writes.clear()
+	for frame in 500:
+		now[0] += 0.02
+		_pedal(service, 90, 200)
+		service._process(0.0)
+		service.set_road_grade(4.0, 5.0)
+	t.check(backend.writes.size() in [9, 10, 11], "about one a second on a steady road, got %d in 10 s" % backend.writes.size())
+	now[0] += 0.3
+	backend.writes.clear()
+	for i in 5:
+		service.shift(1)
+		now[0] += 0.04
+	for frame in 10:
+		now[0] += 0.02
+		service.set_road_grade(4.0, 5.0)
+	var last := TrainerService.gear_grade(22, 50 / 17.0, 5.0, service.rider_mass_kg, 3.0)
+	t.check(backend.writes.size() == 2 and absf(_sent_grade(service) - last) < 0.01, "five quick shifts: the first, then the last gear, got %s" % [backend.writes])
+	backend.writes.clear()
+	for frame in 500:
+		now[0] += 0.02
+		_pedal(service, 90, 200)
+		service._process(0.0)
+	t.check(backend.writes.is_empty(), "nothing repeats outside a ride, got %d" % backend.writes.size())
+	service.free()
+
+
+func test_repeated_rejection_said_once(t) -> void:
+	var service := _service(t)
+	_granted(service)
+	var messages := []
+	service.message.connect(func(text, _kind): messages.append(text))
+	for i in 3:
+		service.backend.notified.emit("1", "2ad9", _bytes([0x80, 0x11, 0x02]))
+	t.check(messages.size() == 1, "three rejections, one message, got %s" % [messages])
+	service.backend.notified.emit("1", "2ad9", _bytes([0x80, 0x11, 0x01]))
+	service.backend.notified.emit("1", "2ad9", _bytes([0x80, 0x11, 0x02]))
+	t.check(messages.size() == 2, "said again after a success")
+	service.free()
 
 
 func _clocked(service: TrainerService) -> Array:

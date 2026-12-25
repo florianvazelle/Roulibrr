@@ -35,7 +35,7 @@ static func prepare(choice: String, service: TrainerService) -> void:
 
 ## Sets the simulated rider pedalling hands-off: CADENCE rpm in the gear closest to EFFORT_FTP × ftp on the flat.
 static func start_rider(service: TrainerService, ftp: int) -> void:
-	var best := TrainerService.START_GEAR
+	var best := 1
 	for g in range(1, TrainerService.GEARS + 1):
 		var watts := TrainerService.gear_watts(g, CADENCE, service.rider_mass_kg, 0.0)
 		if absf(watts - EFFORT_FTP * ftp) < absf(TrainerService.gear_watts(best, CADENCE, service.rider_mass_kg, 0.0) - EFFORT_FTP * ftp):
@@ -43,4 +43,4 @@ static func start_rider(service: TrainerService, ftp: int) -> void:
 	service.gear = best
 	service.trainer.effort = CADENCE
 	service.trainer._update()
-	service.shift(0)  # resends the gear's power target
+	service.shift(0)  # hands the trainer its gear

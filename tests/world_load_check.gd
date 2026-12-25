@@ -18,6 +18,7 @@ func _initialize() -> void:
 	Demo.active = false  # a demo ride starts recording by itself
 	await _check_stages(recorder, trainer)
 	await _check_freed_mid_load()
+	await _check_trainer_road(recorder, trainer)
 	await _check_cover()
 	_check_reduced_motion()
 	print("%d failure(s)" % failures)
@@ -138,3 +139,67 @@ func _frames_until_uncovered(cover: ColorRect) -> int:
 func _fail(message: String) -> void:
 	failures += 1
 	printerr("FAIL: " + message)
+
+
+## Records what a Bluetooth trainer would receive.
+class FakeBackend extends BleBackend:
+	var writes := []
+
+	func is_available() -> bool:
+		return true
+
+	func write(_id: String, _service: String, _characteristic: String, bytes: PackedByteArray) -> void:
+		writes.append(bytes)
+
+
+## A Bluetooth trainer on a climb gets simulation grades only, flat while paused and once the ride is left.
+func _check_trainer_road(recorder: RideRecorder, trainer: TrainerService) -> void:
+	RouteLibrary.selected = RouteLibrary.load_route(Demo.CLIMB)  # the freed worlds cleared it
+	RouteLibrary.selected_id = Demo.CLIMB
+	var backend := FakeBackend.new()
+	var bike := BleDevice.new(backend, "1", "KICKR", PackedStringArray([BleProtocol.FTMS]))
+	bike.on_notified(BleProtocol.CONTROL_POINT, PackedByteArray([0x80, 0x00, 0x01]))
+	trainer.disconnect_kind("trainer")
+	trainer.trainer = bike
+	trainer.virtual_shifting = false  # the variable, not the setter: nothing is saved
+	trainer.grade_difficulty = 1.0
+	trainer.trainer_mass_kg = 0.0
+	trainer.max_grade = 20.0
+	bike.values = {"power": 250, "cadence": 90.0}
+	var world = load("res://scenes/free_ride.tscn").instantiate()
+	root.add_child(world)
+	await world.loaded
+	world.distance = 2000.0
+	backend.writes.clear()
+	await create_timer(3.5).timeout
+	var road: float = world.route.grade_at(world.distance)
+	if road < 3.0 or absf(_last_grade(backend) - road) > 2.0:
+		_fail("on a %.1f %% climb the trainer got %.2f %%" % [road, _last_grade(backend)])
+	trainer.virtual_shifting = true
+	trainer.gear = 22
+	await create_timer(1.2).timeout
+	if _last_grade(backend) < road + 2.0:
+		_fail("a hard gear on %.1f %% sent %.2f %%" % [road, _last_grade(backend)])
+	trainer.virtual_shifting = false
+	recorder.pause()
+	await create_timer(1.2).timeout
+	if recorder.state != RideRecorder.State.PAUSED or _last_grade(backend) != 0.0:
+		_fail("paused on a climb sent %.2f %%" % _last_grade(backend))
+	recorder.resume()
+	await create_timer(1.2).timeout
+	if _last_grade(backend) < 3.0:
+		_fail("resumed on a climb sent %.2f %%" % _last_grade(backend))
+	recorder.finish()
+	recorder.discard_current()
+	world.queue_free()
+	await create_timer(1.2).timeout
+	if _last_grade(backend) != 0.0:
+		_fail("left the trainer on %.2f %%" % _last_grade(backend))
+	if backend.writes.any(func(b): return b[0] != BleProtocol.OP_SIMULATION):
+		_fail("a free ride sent something other than a grade")
+	trainer.trainer = null
+	backend.free()
+
+
+func _last_grade(backend: FakeBackend) -> float:
+	return backend.writes.back().decode_s16(3) / 100.0 if backend.writes else NAN

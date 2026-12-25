@@ -23,8 +23,11 @@ const RESULT_NOT_SUPPORTED := 0x02
 const STATUS_SPIN_DOWN := 0x14
 const STATUS_CONTROL_LOST := 0xFF
 
-const MAX_TRAINER_GRADE := 20.0
-const MIN_TRAINER_GRADE := -10.0
+const MAX_TRAINER_GRADE := 20.0  # the max grade setting's own limit
+const DEFAULT_MAX_GRADE := 15.0
+const DOWNHILL_SHARE := 0.5  # descents are softened so the rider doesn't spin out
+## Air drag (kg/m) of the speed model, so the trainer feels the same air.
+const CW := 0.5 * RidePhysics.AIR_DENSITY * RidePhysics.CDA
 const ERG_RAMP_SECONDS := 6.0
 
 
@@ -124,7 +127,7 @@ static func target_power(watts: int) -> PackedByteArray:
 	return b
 
 
-static func simulation(grade_pct: float, wind_mps := 0.0, crr := 0.004, cw := 0.51) -> PackedByteArray:
+static func simulation(grade_pct: float, wind_mps := 0.0, crr := RidePhysics.CRR, cw := CW) -> PackedByteArray:
 	var b := PackedByteArray([OP_SIMULATION, 0, 0, 0, 0, 0, 0])
 	b.encode_s16(1, clampi(roundi(wind_mps * 1000.0), -32768, 32767))
 	b.encode_s16(3, roundi(grade_pct * 100.0))
@@ -133,10 +136,11 @@ static func simulation(grade_pct: float, wind_mps := 0.0, crr := 0.004, cw := 0.
 	return b
 
 
-## Grade sent to the trainer: road grade times difficulty (0..1) times rider mass over the mass the trainer
-## assumes, clamped to -10 % and max_grade.
-static func trainer_grade(road_grade_pct: float, difficulty: float, max_grade := MAX_TRAINER_GRADE, mass_ratio := 1.0) -> float:
-	return clampf(road_grade_pct * difficulty * mass_ratio, MIN_TRAINER_GRADE, max_grade)
+## The road the trainer feels: road grade times difficulty (0..1), softened downhill, times rider mass over the
+## mass the trainer assumes, clamped to ± max_grade. Virtual gears apply after this (TrainerService.gear_grade).
+static func trainer_grade(road_grade_pct: float, difficulty: float, max_grade := DEFAULT_MAX_GRADE, mass_ratio := 1.0) -> float:
+	var downhill := DOWNHILL_SHARE if road_grade_pct < 0.0 else 1.0
+	return clampf(road_grade_pct * difficulty * downhill * mass_ratio, -max_grade, max_grade)
 
 
 ## ERG target factor after starting from standstill: 50 % rising linearly to 100 % over 6 s.

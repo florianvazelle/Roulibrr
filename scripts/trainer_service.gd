@@ -12,7 +12,15 @@ signal control_pressed(action: String)
 enum Mode { ERG, SIMULATION }
 
 const GEARS := 24
-const START_GEAR := 12
+## Limits of the grade sent for a virtual gear: trainers ignore or misbehave beyond these.
+const MIN_GEAR_GRADE := -25.0
+const MAX_GEAR_GRADE := 40.0
+## Below this cadence and power the rider is not pedalling: the watts are the flywheel spinning down.
+const COAST_RPM := 10.0
+const COAST_WATTS := 40.0
+const COAST_WATTS_NO_CADENCE := 5.0
+## Seconds for the uphill grade to come back once the rider pedals again.
+const FREEWHEEL_RAMP := 2.0
 const WHEEL_M := 2.105  # 700x28c circumference
 ## What each scan kind must expose, and what to call a device that doesn't.
 const WANTED := {"trainer": [BleProtocol.FTMS, BleProtocol.CYCLING_POWER], "hr": [BleProtocol.HEART_RATE],
@@ -34,11 +42,14 @@ var heart_rate: BleDevice
 var controller: BleDevice
 var found := {}  # id -> {name, kind, rssi, order, connecting}, for backends that list scan results
 var remembered := {}  # kind -> {id, name}
-var grade_difficulty := 0.5
+var grade_difficulty := 0.75
 ## The rider plus bike weight the trainer assumes in simulation; 0 = unset (40-150 kg).
 var trainer_mass_kg := 0.0
-## Steepest grade sent to the trainer (5-20 %).
-var max_grade := BleProtocol.MAX_TRAINER_GRADE
+## Steepest road the trainer feels (5-20 %); a hard virtual gear can go beyond.
+var max_grade := BleProtocol.DEFAULT_MAX_GRADE
+## The gear the bike stays in on the trainer, in teeth: virtual gears are felt relative to it.
+var real_chainring := 50
+var real_cog := 17
 ## Trainer scans list every named device, not only those advertising FTMS or Cycling Power.
 var show_all_devices := false
 ## A listing scan is running: the devices screen shows the found list even when empty.
@@ -51,10 +62,11 @@ var bike_kg := 9.0
 var mode := Mode.SIMULATION
 var erg_watts := 150
 var road_grade := 0.0
+var road_speed := 0.0  # the ride's speed (m/s)
 var wind := 0.0
 ## Gears drive the trainer whenever it takes commands and ERG is off; on by default, the Devices switch turns it off.
 var virtual_shifting := true
-var gear := START_GEAR
+var gear := start_gear()
 var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
 var _scan_kind := "trainer"
 var _search_until := INF
@@ -62,6 +74,9 @@ var _seen := 0  # devices found in this scan, the order's tie-break
 var _devices := {}  # id -> BleDevice
 var _reconnect := {}  # id -> {kind, name, attempt, next_at} for devices that dropped
 var _pedal_since := -1.0
+var _pedalling_since := -1.0  # -1 while coasting
+var _shifted := false  # a shift not sent yet
+var _sent_share := 0.0  # the freewheel share in the last simulation command
 var _last_sent := {}
 var _last_send_time := -INF
 
@@ -124,10 +139,12 @@ func bluetooth_available() -> bool:
 
 
 func load_settings() -> void:
-	grade_difficulty = 0.5  # defaults first: a profile switch reloads from a file that may not exist yet
+	grade_difficulty = 0.75  # defaults first: a profile switch reloads from a file that may not exist yet
 	virtual_shifting = true
 	trainer_mass_kg = 0.0
-	max_grade = BleProtocol.MAX_TRAINER_GRADE
+	max_grade = BleProtocol.DEFAULT_MAX_GRADE
+	real_chainring = 50
+	real_cog = 17
 	show_all_devices = false
 	var settings = JsonFile.read(settings_path)
 	if settings is Dictionary and (settings.get("grade_difficulty") is float):
@@ -141,6 +158,11 @@ func load_settings() -> void:
 		max_grade = clampf(settings.max_grade, 5.0, BleProtocol.MAX_TRAINER_GRADE)
 	if settings is Dictionary and (settings.get("show_all_devices") is bool):
 		show_all_devices = settings.show_all_devices
+	if settings is Dictionary and (settings.get("real_chainring") is float):
+		real_chainring = clampi(int(settings.real_chainring), 20, 60)
+	if settings is Dictionary and (settings.get("real_cog") is float):
+		real_cog = clampi(int(settings.real_cog), 9, 40)
+	gear = start_gear()
 	var devices = JsonFile.read(devices_path)
 	remembered = devices if devices is Dictionary else {}
 
@@ -152,6 +174,13 @@ func set_grade_difficulty(value: float) -> void:
 
 func set_virtual_shifting(on: bool) -> void:
 	virtual_shifting = on
+	_save_settings()
+
+
+func set_real_gear(chainring: int, cog: int) -> void:
+	real_chainring = clampi(chainring, 20, 60)
+	real_cog = clampi(cog, 9, 40)
+	gear = start_gear()
 	_save_settings()
 
 
@@ -177,7 +206,8 @@ func set_show_all_devices(on: bool) -> void:
 
 func _save_settings() -> void:
 	JsonFile.write(settings_path, {"grade_difficulty": grade_difficulty, "gears": virtual_shifting,
-		"trainer_mass_kg": trainer_mass_kg, "max_grade": max_grade, "show_all_devices": show_all_devices})
+		"trainer_mass_kg": trainer_mass_kg, "max_grade": max_grade, "show_all_devices": show_all_devices,
+		"real_chainring": real_chainring, "real_cog": real_cog})
 	_apply_mode(true)
 
 
@@ -204,7 +234,8 @@ func gears_off_reason() -> String:
 
 func shift(direction: int) -> void:
 	gear = clampi(gear + direction, 1, GEARS)
-	_apply_mode(true)
+	_shifted = true
+	_apply_mode(false)
 
 
 ## Ratio of virtual gear g (1..24): 0.75 to 5.49 in even percentage steps.
@@ -212,7 +243,31 @@ static func gear_ratio(g: int) -> float:
 	return 0.75 * pow(5.49 / 0.75, (g - 1) / float(GEARS - 1))
 
 
-## ERG target that feels like gear g: the power the road needs at the speed this cadence gives in that gear.
+func real_ratio() -> float:
+	return real_chainring / float(real_cog)
+
+
+## The virtual gear closest to the real one, where the trainer feels like the plain road.
+func start_gear() -> int:
+	var best := 1
+	for g in range(2, GEARS + 1):
+		if absf(log(gear_ratio(g) / real_ratio())) < absf(log(gear_ratio(best) / real_ratio())):
+			best = g
+	return best
+
+
+## Grade (%) that makes the trainer feel like gear g at road speed (m/s). In a gear k times the real one the
+## flywheel turns at speed / k and must push back with k times the road's force, where the trainer's own force is
+## m·g·(grade + crr) + cw·v² at its flywheel speed.
+static func gear_grade(g: int, real: float, speed: float, mass_kg: float, grade_pct: float) -> float:
+	var k := gear_ratio(g) / real
+	var wheel_speed := speed / k
+	var air := BleProtocol.CW * (k * speed * speed - wheel_speed * wheel_speed) / (mass_kg * RidePhysics.GRAVITY)
+	var grade := k * (grade_pct / 100.0 + RidePhysics.CRR) + air - RidePhysics.CRR
+	return clampf(grade * 100.0, MIN_GEAR_GRADE, MAX_GEAR_GRADE)
+
+
+## Power the road needs at the speed this cadence gives in gear g (the simulated trainer and the demo).
 static func gear_watts(g: int, cadence: float, mass_kg: float, grade_pct: float) -> int:
 	var speed := cadence / 60.0 * gear_ratio(g) * WHEEL_M
 	return maxi(roundi(RidePhysics.resistance_power(speed, mass_kg, grade_pct)), 0)
@@ -308,10 +363,12 @@ func set_erg(watts: int) -> void:
 	_apply_mode(true)
 
 
-func set_road_grade(grade_pct: float, wind_mps := 0.0) -> void:
+## Called every frame of a ride, which also keeps the simulation command repeating.
+func set_road_grade(grade_pct: float, speed := 0.0, wind_mps := 0.0) -> void:
 	road_grade = grade_pct
+	road_speed = speed
 	wind = wind_mps
-	_apply_mode(false)
+	_apply_mode(false, true)
 
 
 ## True when the trainer or power meter has sent data before but is now disconnected or silent.
@@ -463,10 +520,23 @@ func _drop(device) -> void:
 			backend.disconnect_device(device.id)
 
 
-func _apply_mode(force: bool) -> void:
+func _is_coasting() -> bool:
+	var v := live_values()
+	var power: float = v.power if v.power != null else 0.0
+	if v.cadence == null:
+		return power < COAST_WATTS_NO_CADENCE
+	return v.cadence < COAST_RPM and power < COAST_WATTS
+
+
+## resend repeats an unchanged simulation command once a second.
+func _apply_mode(force: bool, resend := false) -> void:
 	if trainer == null or not trainer.controllable or trainer.state != "connected" \
 			or (trainer is BleDevice and trainer.calibrating):
 		return
+	if _is_coasting():
+		_pedalling_since = -1.0
+	elif _pedalling_since < 0.0:
+		_pedalling_since = clock.call()
 	match mode:
 		Mode.ERG:
 			var cadence = trainer.values.get("cadence")
@@ -478,21 +548,33 @@ func _apply_mode(force: bool) -> void:
 			_send("erg", roundi(erg_watts * factor), force)
 		Mode.SIMULATION:
 			var mass_ratio := rider_mass_kg / trainer_mass_kg if trainer_mass_kg > 0.0 else 1.0
-			var grade := snappedf(BleProtocol.trainer_grade(road_grade, grade_difficulty, max_grade, mass_ratio), 0.01)
-			var cadence = trainer.values.get("cadence")
-			if virtual_shifting and cadence != null:
-				_send("erg", gear_watts(gear, cadence, rider_mass_kg, grade), force)
-			else:
-				_send("sim", grade, force)
+			var grade := BleProtocol.trainer_grade(road_grade, grade_difficulty, max_grade, mass_ratio)
+			if trainer is SimulatedTrainer:  # works out the gear itself, and no radio to spare
+				trainer.gear = gear if virtual_shifting else start_gear()
+				trainer.mass_kg = rider_mass_kg
+				_send("sim", snappedf(grade, 0.01), true)
+				return
+			if virtual_shifting:
+				grade = gear_grade(gear, real_ratio(), road_speed, rider_mass_kg, grade)
+			# Freewheeling: no hill to push against, then it eases back in. Descents pass through.
+			var share := clampf((clock.call() - _pedalling_since) / FREEWHEEL_RAMP, 0.0, 1.0) if _pedalling_since >= 0.0 else 0.0
+			if grade > 0.0:
+				grade *= share
+			var gap := 0.25 if _shifted or share != _sent_share else 1.0
+			if _send("sim", snappedf(grade, 0.01), force, gap, resend):
+				_shifted = false
+				_sent_share = share
 
 
-## Sends a changed target at most every 0.5 s so the trainer is not flooded.
-func _send(kind: String, value: Variant, force: bool) -> void:
+## Sends a changed target at most every gap seconds so the trainer is not flooded; resend repeats an unchanged one.
+## False when nothing was sent.
+func _send(kind: String, value: Variant, force: bool, gap := 0.5, resend := false) -> bool:
 	var now: float = clock.call()
-	if not force and (_last_sent.get(kind) == value or now - _last_send_time < 0.5):
-		return
+	if not force and ((_last_sent.get(kind) == value and not resend) or now - _last_send_time < gap):
+		return false
 	_last_sent = {kind: value}
 	_last_send_time = now
 	match kind:
 		"erg": trainer.set_erg(value)
 		"sim": trainer.set_simulation(value, wind)
+	return true

@@ -29,6 +29,7 @@ var _control := "none"  # none, requested, granted, held (by another app)
 var _held_at := -1.0  # clock time of the last control request while held; -1 until the next tick
 var _pending := PackedByteArray()
 var _last_crank := {}
+var _rejected := {}  # ops already reported as rejected, until one succeeds
 
 
 func _init(backend: BleBackend, device_id: String, device_name: String, device_services: PackedStringArray) -> void:
@@ -146,8 +147,11 @@ func _on_response(response: Dictionary) -> void:
 		if response.op == BleProtocol.OP_REQUEST_CONTROL:
 			_hold()
 		else:
-			failed.emit(tr("%s rejected a command (op 0x%02x).") % [display_name, response.op])
+			if not _rejected.has(response.op):  # commands repeat every second: say it once
+				failed.emit(tr("%s rejected a command (op 0x%02x).") % [display_name, response.op])
+			_rejected[response.op] = true
 		return
+	_rejected.erase(response.op)
 	if response.op == BleProtocol.OP_REQUEST_CONTROL:
 		if _control == "held":
 			message.emit(tr("ERG is back: %s is yours again.") % display_name)

@@ -408,7 +408,7 @@ func _ride_modes() -> void:
 	hud.get_viewport().push_input(f3)
 	await process_frame
 	await process_frame
-	check(debug.visible and hud._debug_label.text.begins_with("Virtual shifting on"), "F3 shows the debug view: %s" % hud._debug_label.text)
+	check(debug.visible and hud._debug_label.text.begins_with("Virtual shifting on · 17/24") and hud._debug_label.text.contains("sent grade"), "F3 shows the gear and the grade sent: %s" % hud._debug_label.text)
 	hud.get_viewport().push_input(f3.duplicate())
 	await process_frame
 	check(not debug.visible, "F3 again hides it")
@@ -417,7 +417,7 @@ func _ride_modes() -> void:
 	check(hud._erg != null and hud._erg.button_pressed, "a workout has an ERG switch, on")
 	hud._erg.button_pressed = false
 	await create_timer(1.2).timeout
-	check(hud._pair_caption.text == "Gear" and hud._pair_value.text == "12", "ERG off shows Gear 12/24: %s %s" % [hud._pair_caption.text, hud._pair_value.text])
+	check(hud._pair_caption.text == "Gear" and hud._pair_value.text == "17", "ERG off shows Gear 17/24: %s %s" % [hud._pair_caption.text, hud._pair_value.text])
 	hud.get_parent().free()
 	if recorder.state != RideRecorder.State.IDLE:
 		recorder.finish()

@@ -189,6 +189,7 @@ func _wanted_chunks() -> Array[int]:
 
 
 func _exit_tree() -> void:
+	Trainer.set_road_grade(0.0)  # not left on the last climb
 	Graphics.in_ride = false
 	Demo.active = false
 	RouteLibrary.selected = null
@@ -208,7 +209,8 @@ func _process(delta: float) -> void:
 	_place(false, delta)
 	_animate(delta)
 	_ease_ridges(delta)
-	Trainer.set_road_grade(route.grade_at(distance))  # only sent to the trainer in simulation mode
+	var flat := Recorder.state == RideRecorder.State.PAUSED or _finished
+	Trainer.set_road_grade(0.0 if flat else route.grade_at(distance), speed)  # only sent to the trainer in simulation mode
 	_hud.update_grade(route.grade_at(distance), route.ele_at(distance), route.climbed_at(distance))  # generated roads too
 	# Runs after the trainer service in the tree, so this speed replaces its flat-road estimate.
 	if generated:

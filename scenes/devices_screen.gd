@@ -261,6 +261,14 @@ func _shifting(card: VBoxContainer) -> void:
 	line.add_child(shifting)
 	UI._menu_focus(shifting)
 	UI.label(block, "For Zwift Cog and other single-speed bikes: whenever ERG is off, the app holds a virtual gear. Shift with a controller, the Up/Down keys or the HUD's gear buttons.", "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var real := VBoxContainer.new()
+	real.visible = Trainer.virtual_shifting
+	shifting.toggled.connect(func(on): real.visible = on)
+	card.add_child(real)
+	_slider(real, "Chainring", "", 20, 60, 1, Trainer.real_chainring, func(v): return "%d" % v,
+		func(v): Trainer.set_real_gear(int(v), Trainer.real_cog))
+	_slider(real, "Cog", "The gear your bike stays in on the trainer, in teeth, so virtual gears feel right. A Zwift Cog has 14.",
+		9, 40, 1, Trainer.real_cog, func(v): return "%d" % v, func(v): Trainer.set_real_gear(Trainer.real_chainring, int(v)))
 
 
 ## A slider setting in its own block: its name, the slider and the value on one line, then a hint. text_of turns
@@ -284,7 +292,8 @@ func _slider(parent: Control, title: String, hint: String, low: float, high: flo
 	shown.custom_minimum_size.x = 72  # "100 %" without the slider jumping
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	line.add_child(shown)
-	UI.label(block, hint, "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if hint:
+		UI.label(block, hint, "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## A whole-width flat button: type icon, name and type, then signal bars or "Connecting...".

@@ -30,5 +30,5 @@ func set_simulation(grade_pct: float, _wind_mps: float) -> void:
 
 
 func _update() -> void:
-	var power: int = _erg if _erg != null else TrainerService.gear_watts(TrainerService.START_GEAR, effort, 84.0, _grade)
+	var power: int = _erg if _erg != null else TrainerService.gear_watts(12, effort, 84.0, _grade)
 	values = {"power": power if effort > 0 else 0, "cadence": effort, "speed": null}
