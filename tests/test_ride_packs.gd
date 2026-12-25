@@ -234,10 +234,14 @@ func test_far_ground(t) -> void:
 		var tile := FarGround.build(route, areas, key, null)
 		if tile == null:
 			continue
-		for v: Vector3 in tile.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var arrays := tile.mesh.surface_get_arrays(0)
+		for k in arrays[Mesh.ARRAY_VERTEX].size():
+			var v: Vector3 = arrays[Mesh.ARRAY_VERTEX][k]
 			var real := Terrain.pack_height(route, v)
 			if is_nan(real):
 				continue
+			var uv2: Vector2 = arrays[Mesh.ARRAY_TEX_UV2][k]
+			t.check(uv2.x == 0.0 and absf(uv2.y - (real - Terrain.tree_line(route))) < 0.5, "altitude above the tree line: %s" % uv2)
 			var gap := INF
 			for p in route.pos:
 				gap = minf(gap, Vector2(p.x - v.x, p.z - v.z).length())

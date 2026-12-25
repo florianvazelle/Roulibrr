@@ -20,12 +20,13 @@ const VILLAGE_SPACING := 500
 const BAND_START := 16.0
 const BAND_SAMPLES := 8
 
-## Per area: ground colour, hill depth (times the base hills), the most the ground rises above the road (m), ground colour bands along the road (or none), the
+## Per area: ground colour, hill depth (times the base hills), the most the ground rises above the road (m), how steep
+## its cuttings are (rise over run; 1.5 is about 56 degrees and shows rock, 0.67 is a grassy bank), ground colour bands along the road (or none), the
 ## props scattered in each chunk on High as {model: [count, min, max distance from the road centre]}, and optionally
 ## "lines" (models one of which lines the road, see Scenery.line_spots), "rows" (a model in rows, Scenery.row_spots)
 ## and "peaks" ([min, max] distant peaks per chunk on the horizon).
 const DEFS := {
-	"fields": {"ground": Color(0.47, 0.62, 0.3), "hill": 0.6, "rise": 4.0,
+	"fields": {"ground": Color(0.47, 0.62, 0.3), "hill": 0.6, "rise": 4.0, "cut": 0.67,
 		"bands": [Color(0.47, 0.62, 0.3), Color(0.8, 0.68, 0.32), Color(0.86, 0.72, 0.2)],
 		"lines": ["plane_tree", "poplar"],
 		"props": {"tree_pine": [3, 14.0, 85.0], "tree_round": [5, 12.0, 85.0], "tree_birch": [4, 12.0, 60.0],
@@ -33,16 +34,16 @@ const DEFS := {
 			"stone_wall": [3, 8.0, 9.5], "hay_bale": [10, 20.0, 60.0], "house": [1, 22.0, 45.0], "barn": [1, 28.0, 55.0],
 			"farmhouse": [1, 30.0, 60.0], "signpost": [1, 4.3, 4.8], "field_gate": [2, 7.0, 8.0], "power_pole": [3, 6.5, 8.0],
 			"flower_patch": [8, 4.5, 30.0], "bollard": [4, 4.0, 4.2], "bush_flowering": [3, 8.0, 60.0]}},
-	"forest": {"ground": Color(0.3, 0.45, 0.22), "hill": 1.0, "rise": 8.0, "bands": [],
+	"forest": {"ground": Color(0.3, 0.45, 0.22), "hill": 1.0, "rise": 8.0, "cut": 0.67, "bands": [],
 		"props": {"tree_pine": [30, 7.0, 85.0], "tree_round": [16, 7.0, 85.0], "tree_birch": [10, 7.0, 60.0],
 			"bush": [22, 5.0, 70.0], "rock": [10, 6.0, 80.0], "stone_wall": [2, 8.0, 9.5],
 			"house": [1, 22.0, 45.0], "signpost": [1, 4.3, 4.8], "bollard": [5, 4.0, 4.2], "flower_patch": [3, 4.5, 15.0]}},
-	"vineyard": {"ground": Color(0.56, 0.56, 0.33), "hill": 1.2, "rise": 6.0, "bands": [], "rows": "vine_row",
+	"vineyard": {"ground": Color(0.56, 0.56, 0.33), "hill": 1.2, "rise": 6.0, "cut": 0.67, "bands": [], "rows": "vine_row",
 		"props": {"stone_hut": [1, 18.0, 40.0], "tree_round": [5, 15.0, 85.0], "tree_birch": [2, 15.0, 60.0], "bush": [8, 8.0, 70.0],
 			 "rock": [3, 9.0, 80.0], "fence": [3, 6.5, 7.5], "stone_wall": [10, 8.0, 9.5],
 			"house": [1, 22.0, 45.0], "farmhouse": [1, 30.0, 60.0], "signpost": [1, 4.3, 4.8], "power_pole": [2, 6.5, 8.0],
 			"bollard": [4, 4.0, 4.2], "flower_patch": [5, 4.5, 25.0], "bush_flowering": [2, 8.0, 50.0]}},
-	"mountain": {"ground": Color(0.4, 0.52, 0.3), "hill": 2.5, "rise": 25.0, "bands": [], "peaks": [3, 5],
+	"mountain": {"ground": Color(0.4, 0.52, 0.3), "hill": 2.5, "rise": 25.0, "cut": 1.5, "bands": [], "peaks": [3, 5],
 		"props": {"tree_pine": [26, 8.0, 85.0], "tree_birch": [4, 10.0, 60.0], "rock": [20, 5.0, 85.0], "bush": [8, 6.0, 70.0],
 			 "fence": [2, 6.5, 7.5], "stone_wall": [3, 8.0, 9.5], "chalet": [1, 24.0, 55.0],
 			"signpost": [1, 4.3, 4.8], "bollard": [8, 4.0, 4.2], "power_pole": [2, 6.5, 8.0]}},

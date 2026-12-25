@@ -44,6 +44,7 @@ var _far_meshes := {}  # kind -> its "_far" model, for kinds that have one
 var _villages := []  # Areas.villages(route)
 var _in_village := PackedByteArray()  # 1 for each sample inside a village
 var _kerb: StandardMaterial3D  # village kerbs and sidewalks
+var _heights := {}  # Vector2(sample, column offset) -> ground height, for the chunk being built: thousands of tufts and props share them
 var _road: ShaderMaterial  # shared by every chunk's road, which draws its own lines
 var _terrain: ShaderMaterial  # shared by every chunk's ground
 var _rider: RiderRig
@@ -544,6 +545,7 @@ func _build_hud() -> void:
 func _build_chunk(c: int) -> Node3D:
 	var a := c * CHUNK_SAMPLES
 	var b := mini(a + CHUNK_SAMPLES, route.pos.size() - 1)
+	_heights.clear()
 	var chunk := Node3D.new()
 	add_child(chunk)
 	# Columns across the road, left to right: [offset from centre, height above road].
@@ -591,7 +593,7 @@ func _build_chunk(c: int) -> Node3D:
 		var i := rng.randf_range(a, b - 0.001)  # anywhere along the chunk, not just on the 10 m samples
 		var offset := rng.randf_range(Scenery.GRASS_BAND[0], Scenery.GRASS_BAND[1]) * (-1.0 if rng.randf() < 0.5 else 1.0)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3))
-		if not _in_village[int(i)]:
+		if not _in_village[int(i)] and _tree_grows(int(i), offset, rng):  # nor on the bare stones up high
 			grass.append(Transform3D(basis, _spot([i, offset])))
 	_add_multimesh(chunk, "grass_tuft", grass)
 	_place_villages(chunk, a, b)
@@ -663,7 +665,8 @@ func _place_area(chunk: Node3D, area_name: String, a: int, b: int, rng: RandomNu
 				basis = _along_road(i)
 			elif name in Scenery.BUILDINGS:
 				basis = basis.orthonormalized()
-			if keep.call(i) and not _crowds_village(i, offset):
+			if keep.call(i) and not _crowds_village(i, offset) \
+					and (name not in Scenery.TREES or _tree_grows(i, side * offset, rng)):
 				transforms.append(Transform3D(basis, _point(i, side * offset) + Vector3.UP * _ground_height(i, side * offset)))
 		_add_multimesh(chunk, name, transforms)
 	if area.has("lines"):
@@ -671,7 +674,7 @@ func _place_area(chunk: Node3D, area_name: String, a: int, b: int, rng: RandomNu
 		var transforms: Array[Transform3D] = []
 		for spot in Scenery.line_spots(route, a, b, rng, Graphics.current().scenery):
 			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.1))
-			if keep.call(spot[0]) and not _crowds_village(spot[0], spot[1]):
+			if keep.call(spot[0]) and not _crowds_village(spot[0], spot[1]) and _tree_grows(int(spot[0]), spot[1], rng):
 				transforms.append(Transform3D(basis, _spot(spot)))
 		_add_multimesh(chunk, name, transforms)
 	if area.has("rows"):
@@ -717,13 +720,24 @@ func _spot(spot: Array) -> Vector3:
 	return Scenery.point_at(route, spot[0], spot[1]) + Vector3.UP * _ground_height(int(spot[0]), spot[1])
 
 
+func _tree_grows(i: int, offset: float, rng: RandomNumberGenerator) -> bool:
+	return Terrain.tree_grows(Terrain.above_tree_line(route, i, _ground_height(i, offset)), rng)
+
+
 ## Height of the ground relative to the road at an offset from the centre, between the grid's columns as the mesh is.
 func _ground_height(i: int, offset: float) -> float:
 	var columns := Terrain.COLUMNS
 	var k := clampi(columns.bsearch(absf(offset)), 1, columns.size() - 1)
 	var t := clampf(inverse_lerp(columns[k - 1], columns[k], absf(offset)), 0.0, 1.0)
 	var side := signf(offset) if offset != 0.0 else 1.0
-	return lerpf(Terrain.height(route, _areas, i, side * columns[k - 1]), Terrain.height(route, _areas, i, side * columns[k]), t)
+	return lerpf(_column_height(i, side * columns[k - 1]), _column_height(i, side * columns[k]), t)
+
+
+func _column_height(i: int, offset: float) -> float:
+	var key := Vector2(i, offset)
+	if not _heights.has(key):
+		_heights[key] = Terrain.height(route, _areas, i, offset)
+	return _heights[key]
 
 
 ## The ground's vertex colour: the area's tint, with fields bands beyond BAND_START; alpha is the gravel shoulder.
@@ -752,7 +766,9 @@ func _grid(st: SurfaceTool, a: int, b: int, columns: Array, base := 0, colors :=
 		var u: float = (columns[p % n][0] - columns[0][0]) / width
 		st.set_uv(Vector2(u, i * route.step / width))  # square texels, continuous from chunk to chunk
 		# How far out, for the terrain's edge fade; none where the far ground (real terrain) carries on past the edge.
-		st.set_uv2(Vector2(absf(columns[p % n][0]) / Terrain.COLUMNS[-1] * (1.0 - Terrain.cover(route, i)), 0.0))
+		# And metres above the tree line, for its stones and snow.
+		st.set_uv2(Vector2(absf(columns[p % n][0]) / Terrain.COLUMNS[-1] * (1.0 - Terrain.cover(route, i)),
+			Terrain.above_tree_line(route, i, points[p].y - route.pos[i].y)))
 		if colors.is_valid():
 			st.set_color(colors.call(i, columns[p % n][0]))
 		st.add_vertex(points[p])
@@ -772,7 +788,7 @@ func _grid(st: SurfaceTool, a: int, b: int, columns: Array, base := 0, colors :=
 ## A column's vertex at sample i: the road and its edge follow the clamped edge, ground columns the ground height.
 func _vertex(i: int, column: Array) -> Vector3:
 	var offset: float = column[0]
-	var height: float = column[1] if column.size() > 1 else Terrain.height(route, _areas, i, offset)
+	var height: float = column[1] if column.size() > 1 else _column_height(i, offset)
 	var at := Scenery.edge(route, i, offset) if absf(offset) <= ROAD_HALF_WIDTH else _point(i, offset)
 	return at + Vector3.UP * height
 

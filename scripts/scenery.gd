@@ -3,6 +3,7 @@ class_name Scenery
 
 ## Models that run along X and are turned to follow the road.
 const ALONG_ROAD := ["fence", "stone_wall", "field_gate", "signpost"]
+const TREES := ["tree_pine", "tree_round", "tree_birch"]  # scattered trees, which stop at the tree line
 ## Buildings keep their modelled size (no random scale), so doors and windows stay true to the rider.
 const BUILDINGS := ["house", "barn", "farmhouse", "chalet", "stone_hut"]
 ## Models drawn as they are in far chunks: distant peaks, and vine rows, which are already lean and make a vineyard.

@@ -1,6 +1,7 @@
 // Shared by terrain and terrain_low: the area tint from the vertex colour with painted grass detail, the gravel
 // shoulder from the vertex alpha, rock on steep slopes, and a large-scale variation that hides the tiling.
 // High: at most 4 lookups (grass, dirt where there is any, rock where it is steep, macro). Low: grass and macro.
+// By altitude, stones replace the grass around the tree line and snow lies on gentle slopes far above it.
 // Toward the terrain's outer edge and the far plane the ground fades into the horizon colour, so its edge never shows.
 
 render_mode cull_back, specular_disabled;
@@ -14,6 +15,10 @@ const float MACRO_TILE = 90.0;
 const vec3 GRASS_MEAN = vec3(0.55, 0.68, 0.3);  // the grass layer's average, so it only adds detail to the tint
 const vec3 GRAVEL = vec3(0.55, 0.46, 0.34);
 
+const vec3 STONES = vec3(0.62, 0.59, 0.54);
+const vec3 ROCK = vec3(0.56, 0.56, 0.57);  // Low only; the others use the rock layer
+const vec3 SNOW = vec3(0.93, 0.95, 1.0);
+
 varying vec3 world_pos;
 varying vec3 world_normal;
 
@@ -24,19 +29,25 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = world_pos.xz / TILE;
-	vec3 ground = COLOR.rgb * texture(layers, vec3(uv, 0.0)).rgb / GRASS_MEAN;
+	vec3 grass = texture(layers, vec3(uv, 0.0)).rgb / GRASS_MEAN;
+	vec3 ground = COLOR.rgb * grass;
+	float stones = 0.85 * smoothstep(-200.0, 0.0, UV2.y);  // UV2.y: metres above the tree line
+	float rock = smoothstep(0.2, 0.4, 1.0 - world_normal.y);  // from 37 degrees, full at 53
 #ifdef LOW
 	ground = mix(ground, GRAVEL, COLOR.a);
+	ground = mix(ground, STONES * grass.g, stones);
+	ground = mix(ground, ROCK * grass.g, rock);
 #else
 	if (COLOR.a > 0.01) {
 		ground = mix(ground, texture(layers, vec3(uv, 1.0)).rgb, COLOR.a);
 	}
-	float rock = smoothstep(0.32, 0.5, 1.0 - world_normal.y);
+	ground = mix(ground, STONES * grass.g, stones);
 	if (rock > 0.01) {  // projected from the side, so cliffs don't stretch the texture
 		vec2 side = abs(world_normal.x) > abs(world_normal.z) ? world_pos.zy : world_pos.xy;
 		ground = mix(ground, texture(layers, vec3(side / TILE, 2.0)).rgb, rock);
 	}
 #endif
+	ground = mix(ground, SNOW, smoothstep(900.0, 1300.0, UV2.y) * (1.0 - rock));
 	ground *= mix(0.8, 1.2, smoothstep(0.67, 1.0, texture(macro, world_pos.xz / MACRO_TILE).r));
 	float fade = max(smoothstep(0.55, 1.0, UV2.x), smoothstep(0.75, 0.95, length(VERTEX) / fade_far));
 	ALBEDO = ground * (1.0 - fade);

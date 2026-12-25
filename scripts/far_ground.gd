@@ -58,21 +58,24 @@ static func build(route: Route, areas: Array[String], key: Vector2i, material: M
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var heights := PackedFloat32Array()
 	var any := false
+	var line := Terrain.tree_line(route)
 	for z in n:
 		for x in n:
 			var at := Vector3(origin.x + x * STEP, 0.0, origin.y + z * STEP)
 			var base := _base(route, areas, at)
 			at.y = Terrain.pack_height(route, at)
 			heights.append(at.y)
+			var above := Terrain.NO_ALTITUDE
 			if is_nan(at.y):
 				at.y = 0.0
 			else:
 				any = true
+				above = at.y - line
 				at.y += base[0] - SINK * (1.0 - smoothstep(RISE_FROM, strip, gap[z * n + x]))
 			var tint: Color = base[1]
 			tint.a = 0.0  # no gravel
 			st.set_color(tint)
-			st.set_uv2(Vector2.ZERO)  # no edge fade: the far plane fades it
+			st.set_uv2(Vector2(0.0, above))  # no edge fade: the far plane fades it
 			st.add_vertex(at)
 	if not any:
 		return null
