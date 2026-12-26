@@ -6,9 +6,9 @@ static func is_supported() -> bool:
 	return not OS.has_feature("android") or AndroidBleBackend.plugin_loaded()  # Android saves through the plugin
 
 
-static func file_name(start_unix: int, bias_minutes: int, extension := "fit") -> String:
+static func file_name(start_unix: int, bias_minutes: int, extension := "fit", prefix := "ride") -> String:
 	var d := Time.get_datetime_dict_from_unix_time(start_unix + bias_minutes * 60)
-	return "ride-%04d-%02d-%02d-%02d%02d.%s" % [d.year, d.month, d.day, d.hour, d.minute, extension]
+	return "%s-%04d-%02d-%02d-%02d%02d.%s" % [prefix, d.year, d.month, d.day, d.hour, d.minute, extension]
 
 
 ## Turns the ride into a .fit (or .gpx, for rides with positions) file and delivers it (see deliver_bytes).

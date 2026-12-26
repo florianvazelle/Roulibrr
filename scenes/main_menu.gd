@@ -199,7 +199,7 @@ func _demo_card() -> void:
 ## With virtual shifting on, a cassette icon sits before the ›, in small windows too.
 func _device_row(parent: Control) -> void:
 	var names := []
-	for device in [Trainer.trainer, Trainer.heart_rate]:
+	for device in [Trainer.trainer, Trainer.power_meter, Trainer.heart_rate]:
 		if device and device.state == "connected":
 			names.append(tr(device.display_name))
 	var shifting := names.size() > 0 and Trainer.virtual_shifting and Trainer.controllable()

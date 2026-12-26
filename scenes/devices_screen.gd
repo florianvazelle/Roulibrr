@@ -1,16 +1,22 @@
 extends Control
-## Pairs the trainer, heart rate strap and ride controller, offers the simulated trainer, and sets grade
+## Pairs the trainer, sensors and ride controller, offers the simulated trainer, and sets grade
 ## difficulty and virtual shifting. My devices has a tile per slot; a tile's Search lists only the devices that
 ## fit that slot, in a picker over the screen.
 
-const KIND_TEXT := {"trainer": "Smart trainer", "hr": "Heart rate strap", "controller": "Ride controller",
-	"unknown": "Unknown device"}
+const KIND_TEXT := {"trainer": "Smart trainer", "power": "Power meter", "hr": "Heart rate strap",
+	"cadence": "Speed or cadence sensor", "controller": "Ride controller", "unknown": "Unknown device"}
 ## Shown when a search ends with nothing found.
 const TIPS := ["Wake it: turn the pedals or put on the strap.", "Close other apps that may be connected to it.",
 	"Try the Show all devices switch below."]
-const KIND_ICON := {"trainer": "trainer", "hr": "heart", "controller": "controller", "unknown": "unknown"}
-const SLOTS := [["trainer", "Trainer / power"], ["hr", "Heart rate"], ["controller", "Controller"]]
-const PICK_TITLE := {"trainer": "Pick a trainer", "hr": "Pick a heart rate strap", "controller": "Pick a controller"}
+const LOG_TEXT := [
+	"This file helps us find out why a device misbehaves. It holds what the app and your Bluetooth devices said to each other since you opened the app: connections, power, cadence, speed, commands and errors, plus the app version and your system.",
+	"Heart rate, device addresses, personal device names, your profile and your routes are left out. The app sends nothing: you choose who gets the file.",
+]
+const KIND_ICON := {"trainer": "trainer", "power": "bolt", "hr": "heart", "cadence": "cadence", "controller": "controller", "unknown": "unknown"}
+const SLOTS := [["trainer", "Trainer"], ["power", "Power meter"], ["cadence", "Speed / cadence"], ["hr", "Heart rate"],
+	["controller", "Controller"]]
+const PICK_TITLE := {"trainer": "Pick a trainer", "power": "Pick a power meter",
+	"cadence": "Pick a speed or cadence sensor", "hr": "Pick a heart rate strap", "controller": "Pick a controller"}
 
 var _rows: VBoxContainer
 var _details_open := false
@@ -66,10 +72,11 @@ func _refresh() -> void:
 	var bluetooth := Trainer.bluetooth_available()
 	var trainer = Trainer.trainer
 	var held: bool = trainer is BleDevice and trainer.is_held()
-	if trainer is BleDevice:
-		for sig in [trainer.state_changed, trainer.calibration_changed]:
-			if not sig.is_connected(_refresh_later):
-				sig.connect(_refresh_later)
+	for device in [trainer, Trainer.cadence_sensor]:  # the sensor may turn out to be speed only
+		if device is BleDevice:
+			for sig in [device.state_changed, device.calibration_changed]:
+				if not sig.is_connected(_refresh_later):
+					sig.connect(_refresh_later)
 	if not bluetooth:
 		var reason := ""
 		if Trainer.backend is NativeBleBackend or Trainer.backend is AndroidBleBackend:
@@ -115,9 +122,8 @@ func _my_devices(card: VBoxContainer, bluetooth: bool, trainer, held: bool) -> v
 	tiles.add_theme_constant_override("h_separation", 8)
 	tiles.add_theme_constant_override("v_separation", 8)
 	card.add_child(tiles)
-	var devices := {"trainer": trainer, "hr": Trainer.heart_rate, "controller": Trainer.controller}
 	for slot in SLOTS:
-		_device_tile(tiles, slot[0], slot[1], devices[slot[0]], bluetooth, held and slot[0] == "trainer")
+		_device_tile(tiles, slot[0], slot[1], Trainer.device(slot[0]), bluetooth, held and slot[0] == "trainer")
 	if bluetooth and not Trainer.found.is_empty():
 		UI.label(card, tr("Each device shows in the tile it fits; pick it to connect. %d found nearby.") % Trainer.found.size(),
 			"MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -133,8 +139,36 @@ func _my_devices(card: VBoxContainer, bluetooth: bool, trainer, held: bool) -> v
 		holder.custom_minimum_size.x = 0
 		holder.add_child(show_all)
 		UI.label(card, "For devices that don't show up, for example on a Chromebook.", "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 8)
+	actions.add_theme_constant_override("v_separation", 8)
+	card.add_child(actions)
 	if not trainer is SimulatedTrainer:
-		UI.button(card, "Use the simulated trainer", Trainer.use_simulated).size_flags_horizontal = SIZE_SHRINK_BEGIN
+		UI.button(actions, "Use the simulated trainer", Trainer.use_simulated)
+	if Trainer.backend != null and ActivityExport.is_supported():  # an unavailable adapter is worth reporting too
+		UI.button(actions, "Save Bluetooth log", _explain_log)
+
+
+## What the Bluetooth log holds and leaves out; only Save hands it over.
+func _explain_log() -> void:
+	var m := UI.modal(self, "Save Bluetooth log")
+	var words := UI.scroll(m.body, 14)
+	m.body.move_child(m.buttons, -1)
+	for text in LOG_TEXT:
+		UI.label(words, text).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var area: ScrollContainer = words.get_parent()
+	var room := maxf(get_viewport_rect().size.y - 180.0, 80.0)  # the title and buttons stay on screen
+	words.minimum_size_changed.connect(func(): area.custom_minimum_size.y = minf(words.get_combined_minimum_size().y, room))
+	for button in [m.add_button("Cancel", "normal", Callable()), m.add_button("Save", "primary", _save_log)]:
+		button.gui_input.connect(func(event):  # nothing in the text takes focus, so the arrows scroll it from here
+			area.scroll_vertical += 40 * (int(event.is_action_pressed("ui_down", true)) - int(event.is_action_pressed("ui_up", true))))
+
+
+func _save_log() -> void:
+	Trainer.backend.log_availability()  # Android only signals changes
+	var name := ActivityExport.file_name(int(Time.get_unix_time_from_system()), Time.get_time_zone_from_system().bias, "txt", "bluetooth-log")
+	ActivityExport.deliver_bytes(Trainer.backend.ble_log.to_bytes(), name, "text/plain", "*.txt ; Text file", self,
+		func(text): Notify.say(text, "info", 8.0))
 
 
 ## One slot's tile: its kind, the device (or the last one used), a badge for a real state, the devices found that
@@ -164,8 +198,9 @@ func _device_tile(parent: Control, kind: String, title: String, device, bluetoot
 		UI.status(badge, "Connected" if connected else "Disconnected", "ok" if connected else "warn").uppercase = true
 	elif last:
 		UI.label(tile, "Last used", "MutedLabel")
-	if connected and kind == "trainer":
-		UI.label(tile, capability(device), "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if connected and (kind in ["trainer", "power", "controller"] or (kind == "cadence" and device.speed_only)):
+		var beside_trainer: bool = kind == "power" and Trainer.trainer and Trainer.trainer.state == "connected"
+		UI.label(tile, "Used instead of the trainer's power" if beside_trainer else capability(device), "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if held:
 		UI.status(tile, tr(BleDevice.HELD_TEXT), "warn").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not device and bluetooth:
@@ -219,8 +254,8 @@ func _open_picker(kind: String) -> void:
 func _fill_picker() -> void:
 	if _picker == null or _picker.has_meta("closing"):
 		return
-	var device = {"trainer": Trainer.trainer, "hr": Trainer.heart_rate, "controller": Trainer.controller}[_picker_kind]
-	if _picker.has_meta("picked") and device and device.state == "connected":
+	var picked = Trainer._devices.get(_picker.get_meta("picked", ""))  # in any slot: its services may not be the listed ones
+	if picked and picked.state == "connected":
 		_picker.close()
 		return
 	for child in _picker_list.get_children():
@@ -234,7 +269,7 @@ func _fill_picker() -> void:
 			UI.label(_picker_list, "· " + tr(tip), "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UI.button(_picker_list, "Search again", Trainer.search)
 	for id in ids:
-		_found_row(_picker_list, id, Trainer.found[id]).pressed.connect(func(): _picker.set_meta("picked", true))
+		_found_row(_picker_list, id, Trainer.found[id]).pressed.connect(func(): _picker.set_meta("picked", id))
 
 
 ## "Riding": grade difficulty, virtual shifting, the trainer details fold and the supported trainers list.
@@ -318,7 +353,7 @@ func _found_row(parent: Control, id: String, entry: Dictionary) -> Button:
 	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(names)
 	UI.label(names, entry.name).clip_text = true
-	UI.label(names, KIND_TEXT[entry.kind], "MutedLabel").clip_text = true
+	UI.label(names, KIND_TEXT[entry.kind], "MutedLabel").text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if entry.connecting:
 		UI.status(line, "Connecting...", "warn").size_flags_vertical = SIZE_SHRINK_CENTER
 	elif TrainerService.signal_bars(entry.rssi) > 0:
@@ -351,10 +386,12 @@ func _trainer_details(card: VBoxContainer, trainer, held: bool) -> void:
 			"MutedLabel")
 		return
 	if trainer is BleDevice and trainer.state == "connected" and trainer.controllable and not held:
-		UI.button(card, "Calibrate", trainer.calibrate)
-		if trainer.calibration:
-			UI.status(card, trainer.calibration, "warn" if trainer.calibrating else "muted")
-		UI.label(card, "Runs a spin-down so your trainer reads power right.", "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if trainer.can_calibrate:
+			UI.button(card, "Calibrate", trainer.calibrate)
+			if trainer.calibration:
+				UI.status(card, trainer.calibration, "warn" if trainer.calibrating else "muted")
+		UI.label(card, "Runs a spin-down so your trainer reads power right." if trainer.can_calibrate
+			else "This trainer can't be calibrated from the app. Use its maker's app.", "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_slider(card, "Trainer mass", "The rider and bike weight your trainer assumes, so climbs feel right for your real weight.",
 		35, 150, 5, maxf(Trainer.trainer_mass_kg, 35), _mass_text, Trainer.set_trainer_mass)  # the first step is Off
 	_slider(card, "Max grade", "Steeper roads are capped at this grade.", 5, 20, 1, Trainer.max_grade,
@@ -369,4 +406,6 @@ static func capability(device) -> String:
 	if device is SimulatedTrainer:
 		return "Simulated: the Up/Down keys or − + set your cadence"
 	return {"controllable trainer": "ERG and simulation supported", "power only": "Power only: you shift, the app reads your power",
-		"heart rate": "Heart rate", "ride controller": "Shift and − + buttons"}.get(device.kind_label(), device.kind_label())
+		"speed only": "Speed only: ride speed comes from your power", "heart rate": "Heart rate",
+		"OpenBikeControl controller": "Shift, pause, laps and camera, on the buttons you set up on the controller or in its app.",
+		"ride controller": "Shift, + and −. On Click v2, Play and Ride, also: A or right arrow to pause, Z for a lap, left arrow for the camera."}.get(device.kind_label(), device.kind_label())

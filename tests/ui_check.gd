@@ -19,10 +19,16 @@ func _initialize() -> void:
 	await _click_keeps_no_focus_look()
 	await _recovery_modal()
 	await _ride_modes()
+	await _free_ride_erg()
 	await _home_pill()
 	await _workout_editor_keys()
 	await _route_editor_keys()
 	await _screens_fit()
+	await _controller_buttons()
+	await _controller_tile()
+	await _bluetooth_log()
+	await _calibrate_button()
+	await _power_meter_alone()  # late: its notifications would take an Esc from the checks above
 	await _rider_button()  # last: it changes scene
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
@@ -382,6 +388,10 @@ func _ride_hud(choice: String) -> Control:
 	var trainer: TrainerService = root.get_node("Trainer")
 	Demo.prepare(choice, trainer)
 	Demo.active = false  # never start the demo's own recording
+	return await _open_hud()
+
+
+func _open_hud() -> Control:
 	var view := SubViewport.new()
 	view.size = Vector2i(1280, 720)
 	root.add_child(view)
@@ -392,14 +402,14 @@ func _ride_hud(choice: String) -> Control:
 	return hud
 
 
-## Free rides have no ERG switch; a workout has one, on, and turning it off brings the gear. F3 opens the debug view.
+## The ERG switch is off in a free ride and on in a workout, where turning it off brings the gear. F3 opens the debug view.
 func _ride_modes() -> void:
 	TranslationServer.set_locale("en")  # the rider's saved language would change the texts checked
 	var recorder: RideRecorder = root.get_node("Recorder")
 	var saved_path := recorder.current_path
 	recorder.current_path = DIR + "/current.jsonl"
 	var hud := await _ride_hud("free")
-	check(hud._erg == null, "a free ride has no ERG switch")
+	check(hud._erg.is_visible_in_tree() and not hud._erg.button_pressed, "a free ride has an ERG switch, off")
 	var debug: Control = hud._debug_label.get_parent()
 	check(not debug.visible, "the debug view starts hidden")
 	var f3 := InputEventKey.new()
@@ -423,6 +433,343 @@ func _ride_modes() -> void:
 		recorder.finish()
 	recorder.discard_current()
 	recorder.current_path = saved_path
+
+
+## ERG on a free ride: the target replaces the gear, every + steps it, a pause lets go and so does leaving.
+func _free_ride_erg() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var saved_path := recorder.current_path
+	recorder.current_path = DIR + "/current.jsonl"
+	var hud := await _ride_hud("free")
+	var sim = trainer.trainer
+	sim.add_effort(80)  # pedalling starts the ride
+	await process_frame
+	await process_frame
+	var backend := FakeBackend.new()
+	trainer.trainer = null
+	trainer.devices_changed.emit()
+	check(not hud._erg.visible, "no trainer, no ERG switch")
+	trainer.power_meter = BleDevice.new(backend, "2", "Assioma", PackedStringArray(["1818"]))
+	trainer.devices_changed.emit()
+	check(not hud._erg.visible, "none with a power meter alone")
+	trainer.power_meter = null
+	trainer.trainer = sim
+	trainer.devices_changed.emit()
+	check(hud._erg.visible, "a controllable trainer brings it back")
+	check(recorder.state == RideRecorder.State.RECORDING, "the ride records")
+	hud._erg.button_pressed = true
+	var watts := trainer.erg_watts
+	var shows := func(target: int) -> bool:
+		return hud._pair_row.visible and hud._pair_caption.text == "Target" and hud._pair_value.text == str(target) \
+			and not hud._ladder.visible and hud._power_target.visible and hud._power_target.text == "/ %d W" % target
+	await process_frame
+	await process_frame
+	check(trainer.free_erg and shows.call(watts), "on, the target replaces the gear: %s %s %s" % [hud._pair_caption.text, hud._pair_value.text, hud._power_target.text])
+	var effort: int = sim.effort
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.pressed = true
+	hud.get_viewport().push_input(up)
+	check(trainer.erg_watts == watts + 10, "Up adds 10 W")
+	trainer.control_pressed.emit("harder")
+	check(trainer.erg_watts == watts + 20, "so does a controller")
+	hud._pair_row.find_children("*", "Button", true, false)[0].pressed.emit()
+	check(trainer.erg_watts == watts + 30 and sim.effort == effort, "and the + button, with the cadence unchanged")
+	hud._toggle_pause()
+	await create_timer(0.7).timeout
+	check(shows.call(watts + 30) and trainer._last_sent == {"sim": 0.0}, "paused: the target shows, the road is flat: %s" % trainer._last_sent)
+	hud._toggle_pause()
+	hud._erg.button_pressed = false
+	await process_frame
+	await process_frame
+	check(hud._pair_caption.text == "Gear" and hud._pair_value.text == "17" and hud._ladder.visible and not hud._power_target.visible, "off, Gear 17/24 is back: %s %s" % [hud._pair_caption.text, hud._pair_value.text])
+	hud._erg.button_pressed = true
+	trainer.road_grade = 6.0
+	hud.get_parent().free()
+	check(trainer.mode == TrainerService.Mode.SIMULATION and not trainer.free_erg and trainer.road_grade == 0.0
+		and trainer._last_sent == {"sim": 0.0}, "leaving with ERG on lets go: %s" % trainer._last_sent)
+	hud = await _open_hud()
+	check(not hud._erg.button_pressed and hud._pair_caption.text == "Gear", "the next ride starts with ERG off")
+	hud.get_parent().free()
+	backend.free()
+	recorder.finish()
+	recorder.discard_current()
+	recorder.current_path = saved_path
+
+
+## Records scans and connections; the checks below send its events by hand.
+class FakeBackend extends BleBackend:
+	var scans := []
+
+	func is_available() -> bool:
+		return true
+
+	func _scan(kind: String, _all: bool) -> void:
+		scans.append(kind)
+
+
+## Controller buttons on a real ride screen follow the same rules as the keys.
+func _controller_buttons() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var saved_path := recorder.current_path
+	DirAccess.make_dir_recursive_absolute(DIR)
+	recorder.current_path = DIR + "/current.jsonl"
+	Demo.prepare("free", trainer)
+	Demo.active = false
+	trainer.trainer.effort = 0  # not pedalling: the ride waits
+	trainer.trainer._update()
+	var hud := await _open_hud()
+	var views := [0]
+	hud.camera_pressed.connect(func(): views[0] += 1)
+	for action in ["pause", "resume", "lap"]:
+		trainer.control_pressed.emit(action)
+	check(recorder.state == RideRecorder.State.IDLE, "before the start, pause, resume and lap do nothing")
+	trainer.trainer.effort = 80
+	trainer.trainer._update()
+	for i in 10:
+		await process_frame
+	check(recorder.state == RideRecorder.State.RECORDING, "pedalling starts the ride")
+	trainer.control_pressed.emit("pause")
+	check(recorder.state == RideRecorder.State.PAUSED, "pause pauses")
+	trainer.control_pressed.emit("pause")
+	check(recorder.state == RideRecorder.State.RECORDING, "pause again resumes")
+	var before_resume := [trainer.gear, trainer.trainer.effort]
+	trainer.control_pressed.emit("resume")
+	check(recorder.state == RideRecorder.State.RECORDING and before_resume == [trainer.gear, trainer.trainer.effort], "resume while riding does nothing")
+	trainer.control_pressed.emit("pause")
+	trainer.control_pressed.emit("resume")
+	check(recorder.state == RideRecorder.State.RECORDING, "and resumes a paused ride")
+	while recorder.ride.samples.t.is_empty():  # a lap needs a recorded second
+		await process_frame
+	var laps: int = recorder.ride.laps.size()
+	trainer.control_pressed.emit("lap")
+	check(recorder.ride.laps.size() == laps + 1, "lap adds a lap")
+	hud._set_controls_hidden(true)
+	trainer.control_pressed.emit("camera")
+	check(views[0] == 1 and not hud._controls_hidden, "camera changes the view once and brings the controls back")
+	var before := [trainer.gear, trainer.trainer.effort]
+	trainer.control_pressed.emit("harder")
+	var by_button := [trainer.gear, trainer.trainer.effort]
+	trainer.gear = before[0]
+	trainer.trainer.effort = before[1]
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.pressed = true
+	hud.get_viewport().push_input(up)
+	check(by_button != before and by_button == [trainer.gear, trainer.trainer.effort], "harder is the Up key: %s to %s" % [before, by_button])
+	var settings: Control = hud.open_settings()
+	laps = recorder.ride.laps.size()
+	for action in ["pause", "resume", "lap", "camera", "harder"]:
+		trainer.control_pressed.emit(action)
+	check(recorder.state == RideRecorder.State.PAUSED and recorder.ride.laps.size() == laps and views[0] == 1
+		and by_button == [trainer.gear, trainer.trainer.effort], "with Settings open, buttons change nothing")
+	settings.close()
+	await create_timer(0.4).timeout
+	hud.get_parent().free()
+	recorder.finish()
+	recorder.discard_current()
+	recorder.current_path = saved_path
+
+
+## A connected controller's tile says what its buttons do, and fits a small window.
+func _controller_tile() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var backend := BleBackend.new()
+	var size := Vector2i(593, 356)
+	var zwift := ZwiftController.new(backend, "9", "Zwift Ride", PackedStringArray(["fc82"]))
+	var open := BleDevice.new(backend, "8", "OpenBikeControl", PackedStringArray(["f680"]))
+	for sample in [[zwift, "Shift, + and −"], [open, "Shift, pause, laps and camera"]]:
+		trainer.controller = sample[0]
+		for lang in ["en", "fr", "de", "es", "it", "pt", "nl"]:
+			TranslationServer.set_locale(lang)
+			var viewport := SubViewport.new()
+			viewport.size = size
+			root.add_child(viewport)
+			var screen: Control = load("res://scenes/devices_screen.tscn").instantiate()
+			viewport.add_child(screen)
+			for i in 10:
+				await process_frame
+			for problem in LayoutCheck.problems(screen, Rect2(Vector2.ZERO, size)):
+				check(false, "devices with %s, %s: %s" % [sample[0].display_name, lang, problem])
+			var texts := screen.find_children("*", "Label", true, false).filter(func(l): return l.text.begins_with("Shift, "))
+			check(texts.size() == 1 and texts[0].text.begins_with(sample[1]), "%s's tile explains its buttons only" % sample[0].display_name)
+			viewport.free()
+	TranslationServer.set_locale("en")
+	trainer.controller = null
+	backend.free()
+
+
+## "Save Bluetooth log" is on the Devices screen with a backend, available or not. It explains the file first and
+## fits a small window in every language; only Save hands the file over.
+func _bluetooth_log() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var kept := trainer.backend
+	var size := Vector2i(593, 356)
+	for backend in [null, BleBackend.new(), FakeBackend.new()]:  # none, unavailable, available
+		trainer.backend = backend
+		for lang in ["en", "fr", "de", "es", "it", "pt", "nl"] if backend else ["en"]:
+			TranslationServer.set_locale(lang)
+			var viewport := SubViewport.new()
+			viewport.size = size
+			root.add_child(viewport)
+			var screen: Control = load("res://scenes/devices_screen.tscn").instantiate()
+			viewport.add_child(screen)
+			for i in 5:
+				await process_frame
+			var title: String = TranslationServer.translate("Save Bluetooth log")
+			var found := screen.find_children("*", "Button", true, false).filter(func(b): return b.text == title.to_upper())
+			check(found.size() == (1 if backend else 0), "%d log buttons with backend %s, %s" % [found.size(), backend, lang])
+			if found:
+				found[0].pressed.emit()
+				await create_timer(0.4).timeout  # the modal scales in
+				var m: UI.Modal = _modal_in(screen)
+				for problem in LayoutCheck.problems(m, Rect2(Vector2.ZERO, size)):
+					check(false, "the log's explanation, %s: %s" % [lang, problem])
+				var area: ScrollContainer = m.find_children("*", "ScrollContainer", true, false)[0]
+				check(Rect2(Vector2.ZERO, size).encloses(area.get_global_rect()) and Rect2(Vector2.ZERO, size).encloses(m.card.get_global_rect()),
+					"%s: the explanation is inside the window: %s" % [lang, m.card.get_global_rect()])
+				for words in area.find_children("*", "Label", true, false):
+					check(words.get_visible_line_count() == words.get_line_count() and words.get_global_rect().end.x <= area.get_global_rect().end.x,
+						"%s: no text is cut" % lang)
+				for i in 10:
+					var down := InputEventAction.new()
+					down.action = "ui_down"
+					down.pressed = true
+					viewport.push_input(down)
+				var bar := area.get_v_scroll_bar()
+				check(is_equal_approx(bar.value, maxf(bar.max_value - bar.page, 0.0)), "%s: the arrow keys reach the end of the text" % lang)
+				var saves := func(): return screen.find_children("*", "FileDialog", true, false).size()
+				check(saves.call() == 0, "nothing is delivered before Save")
+				var buttons: Array = m.buttons.get_children()
+				buttons[0].pressed.emit()
+				check(saves.call() == 0, "nor on Cancel")
+				screen._explain_log()
+				_modal_in(screen).buttons.get_child(1).pressed.emit()
+				check(saves.call() == 1, "Save opens the save dialog")
+				var dialog: FileDialog = screen.find_children("*", "FileDialog", true, false)[0]
+				check(dialog.current_file.begins_with("bluetooth-log-") and dialog.current_file.ends_with(".txt"), "named %s" % dialog.current_file)
+			viewport.free()
+		if backend:
+			var lines: String = backend.ble_log.to_bytes().get_string_from_utf8()
+			check(lines.contains("Bluetooth available" if backend.is_available() else "Bluetooth unavailable"), "the file says if Bluetooth is available")
+			backend.free()
+	TranslationServer.set_locale("en")
+	trainer.backend = kept
+
+
+## A Tacx FE-C trainer's open details point to the maker's app instead of offering Calibrate.
+func _calibrate_button() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var kept := [trainer.backend, trainer.devices_path, trainer.remembered]
+	DirAccess.make_dir_recursive_absolute(DIR)
+	trainer.devices_path = DIR + "/devices.json"  # never the rider's own devices
+	trainer.remembered = {}
+	var backend := FakeBackend.new()
+	trainer.attach_backend(backend)
+	for services in [["fec1", "1818"], ["1826"]]:
+		trainer.scan("trainer")
+		backend.device_found.emit("1", "Tacx")
+		backend.connected.emit("1", PackedStringArray(services))
+		if services == ["1826"]:
+			backend.notified.emit("1", "2ad9", PackedByteArray([0x80, 0x00, 0x01]))
+		var screen: Control = load("res://scenes/devices_screen.tscn").instantiate()
+		screen._tab = "riding"
+		screen._details_open = true
+		root.add_child(screen)
+		await process_frame
+		var buttons := screen.find_children("*", "Button", true, false).filter(func(b): return b.text.to_upper() == "CALIBRATE")
+		var texts := screen.find_children("*", "Label", true, false).filter(func(l): return l.text.begins_with("This trainer can't be calibrated"))
+		var ftms := int(services == ["1826"])
+		check(buttons.size() == ftms and texts.size() == 1 - ftms, "%s: %d Calibrate buttons, %d texts" % [services, buttons.size(), texts.size()])
+		screen.free()
+		trainer.disconnect_kind("trainer")
+	trainer.backend = kept[0]
+	trainer.devices_path = kept[1]
+	trainer.remembered = kept[2]
+	backend.free()
+
+
+## With only a power meter: the ride runs on it, Home names it, the tour skips Devices, and an interrupted ride
+## looks for it again. A device listed as a power meter that is a trainer still closes the picker.
+func _power_meter_alone() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var kept := [trainer.backend, trainer.devices_path, trainer.remembered, recorder.current_path]
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var backend := FakeBackend.new()
+	trainer.devices_path = DIR + "/devices.json"  # never the rider's own devices or ride
+	trainer.remembered = {}
+	recorder.current_path = DIR + "/current.jsonl"
+	Demo.prepare("free", trainer)
+	Demo.active = false
+	trainer.attach_backend(backend)
+	var names := [{"id": root.get_node("Profile").active_id, "name": "Clothilde"}, root.get_node("Profile").profiles]
+	root.get_node("Profile").profiles = [names[0]]  # in memory only
+	trainer.scan("any")
+	backend.device_found.emit("2", "Assioma Clothilde")
+	backend.connected.emit("2", PackedStringArray(["1818"]))
+	var menu := await _open_menu()
+	check(menu._pill_text.contains("ASSIOMA"), "the pill names the power meter: %s" % menu._pill_text)
+	menu.free()
+	backend.notified.emit("2", "2a63", PackedByteArray([0, 0, 200, 0]))
+	var hud := await _open_hud()
+	check(trainer.trainer == null and trainer.power_meter != null, "no simulated trainer is started")
+	check(not hud._status_row.visible and hud._trainer_name.text.begins_with("Assioma"), "no Not connected: %s" % hud._trainer_name.text)
+	check(recorder.state == RideRecorder.State.RECORDING and recorder.ride.get("trainer") == "2" and recorder.latest.power == 200,
+		"its power starts the ride and is recorded: %s" % recorder.latest)
+	hud.get_parent().free()
+	var log_text := backend.ble_log.to_bytes().get_string_from_utf8()
+	check(log_text.contains("< d1 2a63 0000c800") and not log_text.contains(names[0].name), "the ride is in the Bluetooth log, the profile's name is not: %s" % log_text)
+	root.get_node("Profile").profiles = names[1]
+	trainer.disconnect_kind("power")
+	hud = await _open_hud()  # the ride goes on, the power meter is gone
+	check(backend.scans.back() == "power" and trainer.trainer == null, "an interrupted ride looks for the power meter: %s" % [backend.scans])
+	backend.scans.clear()
+	hud._reconnect.pressed.emit()
+	check(hud._status_row.visible and hud._trainer_name.text.begins_with("Assioma") and backend.scans == ["power"], "so does Reconnect: %s" % [backend.scans])
+	hud.get_parent().free()
+	recorder.finish()
+	recorder.discard_current()
+	var screen: Control = load("res://scenes/devices_screen.tscn").instantiate()
+	root.add_child(screen)
+	screen._open_picker("power")
+	backend.device_found.emit("7", "Neo", -50, PackedStringArray(["1818"]))
+	await process_frame
+	var row: Button = screen._picker_list.get_children().filter(func(c): return c is Button and not c.is_queued_for_deletion())[0]
+	row.pressed.emit()
+	backend.connected.emit("7", PackedStringArray(["1826", "1818"]))
+	check(trainer.trainer != null and trainer.trainer.id == "7" and trainer.power_meter == null, "it connects as the trainer")
+	check(screen._picker == null or screen._picker.has_meta("closing"), "and the picker closes")
+	screen.free()
+	trainer.disconnect_kind("trainer")
+	trainer.scan("any")
+	backend.device_found.emit("2", "Assioma")
+	backend.connected.emit("2", PackedStringArray(["1818"]))
+	var profile := root.get_node("Profile")
+	var rider := [profile.root, profile.toured]
+	profile.root = DIR  # go_next saves the rider list
+	UI._going = true  # and changes scene: not here
+	FirstRunTour.step = "account"
+	FirstRunTour.go_next(self)
+	check(FirstRunTour.step != "devices", "the tour skips Devices")
+	backend.disconnected.emit("2")
+	FirstRunTour.step = "account"
+	FirstRunTour.go_next(self)
+	check(FirstRunTour.step == "devices", "but not for one that dropped")
+	FirstRunTour.step = ""
+	UI._going = false
+	profile.root = rider[0]
+	profile.toured = rider[1]
+	trainer.disconnect_kind("power")
+	trainer.backend = kept[0]
+	trainer.devices_path = kept[1]
+	trainer.remembered = kept[2]
+	recorder.current_path = kept[3]
+	backend.free()
+	for file in DirAccess.get_files_at(DIR):
+		DirAccess.remove_absolute(DIR + "/" + file)
 
 
 ## Home's device pill says when virtual shifting is on, and nothing without a controllable trainer.

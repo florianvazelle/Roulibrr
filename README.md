@@ -63,7 +63,8 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 - **Workout editor**: build your own with steady, ramp and free ride blocks
   and repeats, or edit a copy of any workout
 - **FTP ramp test** that estimates your FTP
-- **ERG mode** holds the target power for you, or switch it off and use the gears
+- **ERG mode** holds the target power for you, or switch it off and use the gears.
+  It works on free rides too: pick any target in 10 W steps
 - **Import** `.zwo`, `.erg`, `.mrc` and `.fit` workouts
 - A workout chart coloured by zone
 - **Favourites** with a star
@@ -76,12 +77,13 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 ### Devices
 
 - **Smart trainers** over Bluetooth FTMS, with ERG and simulation
-- **Power meters** (Cycling Power) and **heart rate** straps
+- **Power meters** (Cycling Power), alongside a trainer or on their own
+- **Cadence sensors** (Cycling Speed and Cadence) and **heart rate** straps
 - **Spin-down calibration**, trainer mass and max grade
 - **Calm reconnection** when a trainer drops or sleeps
 - **Virtual shifting** with 24 gears, felt relative to the real gear your bike stays in
-- **Zwift Click** style controllers to shift, or + and − buttons
-- A list of **33 supported trainers**, with what's tested
+- **Zwift Click, Play and Ride** controllers to shift; the Click v2, Play and Ride also pause, start laps and change the camera
+- A list of **38 supported trainers**, with what's tested
 - A **demo mode** with a simulated trainer
 
 </td>
@@ -113,7 +115,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/ride-report.jpg" alt="Ride report: distance, moving time, average power and training load, then the power and heart rate chart" /><br/><sub><b>Ride report</b></sub></td>
-<td width="50%"><img src="docs/screenshots/devices.jpg" alt="Devices: trainer, heart rate and controller tiles with Reconnect, and the Scan switch" /><br/><sub><b>Devices</b></sub></td>
+<td width="50%"><img src="docs/screenshots/devices.jpg" alt="Devices: trainer, power meter, speed and cadence, heart rate and controller tiles with Reconnect, and the Scan switch" /><br/><sub><b>Devices</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/route-editor.jpg" alt="Route editor: a 104 km route drawn on the map pack's roads from Orléans towards Paris, with its distance, climbing and elevation profile" /><br/><sub><b>Route editor</b></sub></td>

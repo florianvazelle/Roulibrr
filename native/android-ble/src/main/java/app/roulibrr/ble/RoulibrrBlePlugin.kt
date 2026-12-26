@@ -18,6 +18,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
 import android.provider.MediaStore
 import org.godotengine.godot.Godot
@@ -43,6 +45,9 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
     private val found = ConcurrentHashMap<String, BluetoothDevice>()
     private val gatts = ConcurrentHashMap<String, BluetoothGatt>()
     private val queues = ConcurrentHashMap<String, ArrayDeque<(BluetoothGatt) -> Boolean>>()
+    /** Devices with a connection attempt running; whoever removes the id reports how it ended. */
+    private val opening = ConcurrentHashMap.newKeySet<String>()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var scanning = false
     private var scanAll = false
 
@@ -69,10 +74,12 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
             return
         }
         val services = when (kind) {
+            "power" -> listOf(CYCLING_POWER)
             "hr" -> listOf(HEART_RATE)
-            "controller" -> listOf(ZWIFT_RIDE, ZWIFT_SERVICE)
+            "cadence" -> listOf(SPEED_CADENCE)
+            "controller" -> listOf(OPEN_BIKE_CONTROL, ZWIFT_RIDE, ZWIFT_SERVICE)
             "any" -> ALL_SERVICES
-            else -> listOf(FTMS, CYCLING_POWER)
+            else -> listOf(FTMS, TACX_FEC, CYCLING_POWER)
         }
         // "Show all devices": no filter, and nameless results are skipped (see onScanResult).
         scanAll = all
@@ -100,17 +107,37 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun connectDevice(id: String) {
+        if (!opening.add(id)) return // the running attempt will answer
         // A reconnection after a drop may come after another scan cleared found; the id is the MAC address.
         val device = found[id] ?: runCatching { manager?.adapter?.getRemoteDevice(id) }.getOrNull()
-            ?: run { emit("failed", id, "That device is no longer in range."); return }
+            ?: run { opening.remove(id); emit("failed", id, "That device is no longer in range."); return }
         try {
-            gatts[id] = device.connectGatt(activity, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            val gatt: BluetoothGatt? = device.connectGatt(activity, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            if (gatt == null) {
+                opening.remove(id)
+                emit("failed", id, "Could not connect.")
+                return
+            }
+            gatts[id] = gatt
+            mainHandler.postDelayed({ if (gatts[id] === gatt) giveUp(gatt, "Could not connect: the device did not answer.") }, CONNECT_LIMIT_MS)
         } catch (e: SecurityException) {
+            opening.remove(id)
             emit("failed", id, "Bluetooth permission was not granted.")
         }
     }
 
-    /** Characteristics are named by their 16-bit id, like "2ad2" ("0002"-"0004" are the Zwift ones). */
+    /** Ends a connection attempt that is still running. */
+    private fun giveUp(gatt: BluetoothGatt, reason: String) {
+        val id = gatt.device.address
+        if (!opening.remove(id)) return
+        gatts.remove(id)
+        queues.remove(id)
+        gatt.disconnect()
+        gatt.close()
+        emit("failed", id, reason)
+    }
+
+    /** Characteristics are named by their 16-bit id, like "2ad2" ("0002"-"0004" are the Zwift ones, "fec2" and "fec3" Tacx's, "f681" and "f683" OpenBikeControl's). */
     @UsedByGodot
     fun subscribe(id: String, characteristic: String) = enqueue(id) { gatt ->
         val c = find(gatt, characteristic) ?: return@enqueue false.also { emit("failed", id, "Characteristic $characteristic not found.") }
@@ -131,8 +158,9 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun write(id: String, characteristic: String, bytes: ByteArray) = enqueue(id) { gatt ->
         val c = find(gatt, characteristic) ?: return@enqueue false.also { emit("failed", id, "Characteristic $characteristic not found.") }
-        // with response, as the FTMS control point needs; the Zwift command characteristic may only take it without
-        val type = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0)
+        // with response, as the FTMS control point needs; the Zwift command characteristic may only take it without.
+        // Tacx takes both kinds; an unanswered write there must not hold up the next one.
+        val type = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 && c.uuid != uuid(TACX_FEC_CONTROL))
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         if (Build.VERSION.SDK_INT >= 33) {
             gatt.writeCharacteristic(c, bytes, type) == BluetoothGatt.GATT_SUCCESS
@@ -147,6 +175,7 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun disconnectDevice(id: String) {
+        opening.remove(id)
         gatts.remove(id)?.let {
             it.disconnect()
             it.close()
@@ -213,11 +242,15 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 gatt.close()
                 queues.remove(id)
-                if (gatts.remove(id) != null) emit("disconnected", id, "")
+                val known = gatts.remove(id) != null
+                if (opening.remove(id)) emit("failed", id, "Could not connect (status $status).")
+                else if (known) emit("disconnected", id, "")
             }
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) return giveUp(gatt, "Could not read the device's services (status $status).")
+            if (!opening.remove(gatt.device.address)) return // the attempt was given up
             val ids = gatt.services.map { shortId(it.uuid) }.filter { it in ALL_SERVICES.map(::hex) }
             emit("connected", gatt.device.address, ids.joinToString(","))
         }
@@ -288,17 +321,26 @@ class RoulibrrBlePlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private companion object {
+        const val CONNECT_LIMIT_MS = 30_000L
         const val FTMS = 0x1826
+        const val TACX_FEC = 0xfec1
+        const val TACX_FEC_CONTROL = 0xfec3
         const val CYCLING_POWER = 0x1818
         const val HEART_RATE = 0x180d
+        const val SPEED_CADENCE = 0x1816
+        const val OPEN_BIKE_CONTROL = 0xf680
+        const val OPEN_BIKE_CONTROL_LAST = 0xf683
         const val ZWIFT_RIDE = 0xfc82
         const val ZWIFT_SERVICE = 0x0001
-        val ALL_SERVICES = listOf(FTMS, CYCLING_POWER, HEART_RATE, ZWIFT_RIDE, ZWIFT_SERVICE)
+        val ALL_SERVICES = listOf(FTMS, TACX_FEC, CYCLING_POWER, HEART_RATE, SPEED_CADENCE, OPEN_BIKE_CONTROL, ZWIFT_RIDE, ZWIFT_SERVICE)
         val CCC: UUID = uuid(0x2902)
 
         // No SIG service or characteristic uses 0x0001-0x0004, so those ids name the Zwift controller ones.
+        // fec1-fec3 are Tacx's FE-C ones, f680-f683 OpenBikeControl's.
         fun uuid(short: Int): UUID = UUID.fromString(
             if (short in 1..4) String.format("%08x-19ca-4651-86e5-fa29dcdd09d1", short)
+            else if (short in TACX_FEC..TACX_FEC_CONTROL) String.format("6e40%04x-b5a3-f393-e0a9-e50e24dcca9e", short)
+            else if (short in OPEN_BIKE_CONTROL..OPEN_BIKE_CONTROL_LAST) String.format("d273%04x-d548-419d-b9d1-fa0472345229", short)
             else String.format("0000%04x-0000-1000-8000-00805f9b34fb", short))
         fun hex(short: Int) = String.format("%04x", short)
         fun shortId(uuid: UUID) = String.format("%04x", (uuid.mostSignificantBits ushr 32).toInt() and 0xffff)

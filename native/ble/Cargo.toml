@@ -7,7 +7,7 @@ edition = "2024"
 btleplug = "0.13.5"
 futures = "0.3.34"
 godot = "0.5.6"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "macros"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "macros", "time"] }
 uuid = "1.29.3"
 
 [lib]

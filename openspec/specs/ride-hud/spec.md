@@ -7,7 +7,7 @@ Defines what the rider sees during a ride and where, so the key numbers are foun
 ## Requirements
 
 ### Requirement: Metrics card
-During a ride, a metrics card at the top SHALL show power as the largest number, then speed, cadence and heart rate (when present), with power as % FTP and W/kg as a smaller line and elapsed moving time and distance as a readable line in the text colour. Power SHALL keep its large size unless the window is narrow (under 900 px wide), whatever its height. During a workout block with a watt target, the target SHALL appear beside the power number. The heart rate tile SHALL stay hidden until a heart rate value arrives during the ride. Other absent values SHALL show as "–".
+During a ride, a metrics card at the top SHALL show power as the largest number, then speed, cadence and heart rate (when present), with power as % FTP and W/kg as a smaller line and elapsed moving time and distance as a readable line in the text colour. Power SHALL keep its large size unless the window is narrow (under 900 px wide), whatever its height. The heart rate tile SHALL stay hidden until a heart rate value arrives during the ride. Other absent values SHALL show as "–".
 
 #### Scenario: Focal number
 - **WHEN** a ride is in progress at 250 W
@@ -30,7 +30,7 @@ During a ride, a metrics card at the top SHALL show power as the largest number,
 - **THEN** the power value reads "176" with "/ 180 W" beside it
 
 #### Scenario: No watt target
-- **WHEN** a free ride is in progress, or the workout block is ridden on feel
+- **WHEN** a free ride is in progress with ERG off, or the workout block is ridden on feel
 - **THEN** no target is shown beside the power value
 
 #### Scenario: No heart rate strap
@@ -38,11 +38,11 @@ During a ride, a metrics card at the top SHALL show power as the largest number,
 - **THEN** the metrics card shows no heart rate tile, and the tile appears once a value arrives
 
 ### Requirement: Control and mode card
-The HUD SHALL show the ride controls (pause or resume, lap, finish) with Finish at the end of the row, set apart from Lap. Trainer-side adjustments SHALL be one − and + pair whose label always states what it changes now: the gear while gears are in use, else the workout intensity during a workout. A workout SHALL add an ERG switch to the card; free rides and real road rides SHALL have none. With the simulated trainer, a separate pair labelled "Your effort" SHALL change the simulated rider's cadence in rpm, with the Up and Down key hint on the same row (no key hint on touch screens). The card SHALL start with a muted line naming the trainer and its state ("Not connected" when there is none); no separate trainer card SHALL be shown.
+The HUD SHALL show the ride controls (pause or resume, lap, finish) with Finish at the end of the row, set apart from Lap. Trainer-side adjustments SHALL be one − and + pair whose label always states what it changes now: the gear while gears are in use, the target power while ERG is on in a free ride, else the workout intensity during a workout.
 
 #### Scenario: Gear on a free ride
 - **WHEN** a free ride runs on a controllable trainer
-- **THEN** the pair's label reads like "Gear 12/24", + shifts up one gear, and no ERG switch is shown
+- **THEN** the pair's label reads like "Gear 12/24", + shifts up one gear, and the ERG switch is off
 
 #### Scenario: Virtual shifting wins
 - **WHEN** the rider turns the workout's ERG switch off, so gears are in use
@@ -62,7 +62,7 @@ The HUD SHALL show the ride controls (pause or resume, lap, finish) with Finish 
 
 #### Scenario: Power meter only
 - **WHEN** a free ride runs on a power-only source
-- **THEN** the trainer-side pair is not shown
+- **THEN** neither the trainer-side pair nor the ERG switch is shown
 
 #### Scenario: Trainer status in the card
 - **WHEN** a ride starts with no trainer connected
@@ -161,15 +161,19 @@ In free rides, HUD panels SHALL sit on translucent dark navy backgrounds without
 - **THEN** every HUD panel stays visibly darker than the scene behind it, and no panel has an outline
 
 ### Requirement: Ride state prompts
-The HUD banner SHALL say "Start pedalling to begin" before the ride starts, "Paused · Start pedalling to resume" while auto-paused, and "Your power meter went quiet" whenever the trainer or power meter is disconnected or quiet, in place of the pedalling prompts. Otherwise the banner shows its usual context.
+The HUD banner SHALL say "Start pedalling to begin" before the ride starts, "Paused · Start pedalling to resume" while auto-paused, and "Your power meter went quiet" whenever a trainer or power meter in use has sent power but none of them does any more (disconnected or quiet), in place of the pedalling prompts. Otherwise the banner shows its usual context.
 
 #### Scenario: Waiting for the first stroke
 - **WHEN** a workout ride screen opens and the rider has not pedalled yet
 - **THEN** the banner reads "Start pedalling to begin" and there is no Start button
 
 #### Scenario: Data stops
-- **WHEN** the power meter goes quiet during a ride
+- **WHEN** the only power source goes quiet during a ride
 - **THEN** the banner reads "Your power meter went quiet", not "Start pedalling"
+
+#### Scenario: Trainer takes over
+- **WHEN** the power meter goes quiet while the trainer still sends power
+- **THEN** the ride goes on with the trainer's power and the banner keeps its usual context
 
 #### Scenario: Back to the context
 - **WHEN** the rider resumes pedalling after an auto-pause on a route
@@ -297,3 +301,43 @@ In windows of 900×560 logical or larger, the metrics card SHALL sit alone at th
 #### Scenario: Small windows unchanged
 - **WHEN** a ride is shown in an 800×480 window
 - **THEN** the controls float below the metrics card with the "More" button, as before
+
+### Requirement: Target beside power
+During a workout block with a watt target, and while ERG is on in a free ride or a real road ride, the target SHALL appear beside the power number, in every window size.
+
+#### Scenario: ERG target on a free ride
+- **WHEN** ERG is on at 180 W in a free ride and the rider makes 176 W
+- **THEN** the power value reads "176" with "/ 180 W" beside it, also in a small window
+
+### Requirement: ERG switch
+A workout on a controllable trainer SHALL have an ERG switch beside the trainer-side pair, on at the start. Free rides and real road rides SHALL have the same switch, off at the start and shown only while a controllable trainer is connected.
+
+#### Scenario: ERG on a free ride
+- **WHEN** the rider turns ERG on during a free ride at 180 W
+- **THEN** the pair reads like "Target 180 W" in place of the gear, and + raises it by 10 W
+
+#### Scenario: Paused with ERG on
+- **WHEN** a free ride with ERG on is paused
+- **THEN** the pair still shows the target
+
+#### Scenario: Trainer drops with ERG on
+- **WHEN** the trainer disconnects during a free ride with ERG on
+- **THEN** the switch and the target are hidden, and both come back when the trainer reconnects
+
+#### Scenario: Power-only source
+- **WHEN** a free ride runs on a power-only source
+- **THEN** no ERG switch is shown
+
+### Requirement: Simulated effort pair
+With the simulated trainer, a separate pair labelled "Your effort" SHALL change the simulated rider's cadence in rpm, with the Up and Down key hint on the same row (no key hint on touch screens).
+
+#### Scenario: Effort while ERG holds a target
+- **WHEN** ERG is on in a free ride with the simulated trainer and the rider presses effort +
+- **THEN** the simulated cadence rises by 5 rpm and the target stays
+
+### Requirement: Trainer status line
+The control and mode card SHALL start with a muted line naming the trainer and its state ("Not connected" when there is none); no separate trainer card SHALL be shown.
+
+#### Scenario: No trainer
+- **WHEN** a ride starts with no trainer connected
+- **THEN** the line reads "Not connected"

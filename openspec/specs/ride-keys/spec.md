@@ -6,9 +6,8 @@ Defines the keys that work during a ride, how the rider finds them, and how a pa
 
 ## Requirements
 
-
 ### Requirement: Harder and easier keys
-During a ride, Up and Page Up SHALL be the "harder" key and Down and Page Down the "easier" key, each doing the same thing: shift one gear while gears are in use; otherwise change the simulated rider's cadence by 5 rpm with the simulated trainer; otherwise act as the HUD's trainer-side + and − (the workout intensity). A handlebar controller's + and − SHALL follow the same rule. Holding a key SHALL repeat it.
+During a ride, Up and Page Up SHALL be the "harder" key and Down and Page Down the "easier" key, each doing the same thing: shift one gear while gears are in use; otherwise change the target power by 10 W while ERG is on in a free ride; otherwise change the simulated rider's cadence by 5 rpm with the simulated trainer; otherwise act as the HUD's trainer-side + and − (the workout intensity). A handlebar controller's + and − SHALL follow the same rule. Holding a key SHALL repeat it.
 
 #### Scenario: Page-turner in an ERG ride
 - **WHEN** the rider presses Page Down on a remote during a workout with ERG on, at intensity 0 %
@@ -17,6 +16,10 @@ During a ride, Up and Page Up SHALL be the "harder" key and Down and Page Down t
 #### Scenario: Route ride with virtual shifting
 - **WHEN** a real road ride runs on a controllable trainer, so gears are in use, and the rider presses Up
 - **THEN** the gear goes up by one, exactly as pressing Page Up does
+
+#### Scenario: ERG on a free ride
+- **WHEN** ERG is on at 180 W in a free ride, on a real or the simulated trainer, and the rider presses Up
+- **THEN** the target becomes 190 W, exactly as the HUD's + does
 
 #### Scenario: Keys work with a button focused
 - **WHEN** the rider has just clicked a HUD button and presses Down
@@ -27,11 +30,23 @@ During a ride, Up and Page Up SHALL be the "harder" key and Down and Page Down t
 - **THEN** the simulated cadence rises by 5 rpm, exactly as pressing Up does
 
 ### Requirement: Key list
-During a ride, pressing "?" or the HUD's "?" button SHALL open a card listing every ride key with what it does in plain words, closed by Esc, "?" again or its Close button. The list SHALL be built from the same table the key handling uses, so a key cannot be handled without being listed.
+During a ride, pressing "?" or the HUD's "?" button SHALL open a card listing every ride key with what it does in plain words, closed by Esc, "?" again or its Close button. The list SHALL be built from the same table the key handling uses, so a key cannot be handled without being listed. While a Zwift controller is connected, the pause, lap and camera rows SHALL also show the controller buttons that do the same.
 
 #### Scenario: Opening the list
 - **WHEN** the rider presses "?" during a ride
 - **THEN** a card lists Up / Page Up, Down / Page Down, Space, L, V and "?" with their actions, and the ride keeps recording
+
+#### Scenario: Controller connected
+- **WHEN** a Zwift controller is connected and the rider opens the list
+- **THEN** the pause row also shows A and a right arrow, the lap row Z, and the camera row a left arrow
+
+#### Scenario: No controller
+- **WHEN** no controller is connected and the rider opens the list
+- **THEN** it shows only keys
+
+#### Scenario: Smallest window
+- **WHEN** the list opens in an 800×480 window with a controller connected, in any of the app's languages
+- **THEN** the whole card lies inside the window
 
 ### Requirement: Touch equivalents
 Every ride key's action SHALL also have an on-screen button. On a touch screen, the HUD SHALL hide key names from its hints and hide the "?" button.

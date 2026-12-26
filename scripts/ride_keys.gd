@@ -33,11 +33,13 @@ static func key_names(entry: Dictionary) -> Array:
 	return entry.keys.map(func(k): return k if k is String else OS.get_keycode_string(k))
 
 
-## What harder/easier changes now: "gear", "effort" (the simulated rider's cadence), "intensity" (a workout),
-## or "" when nothing can change. with_effort false gives the trainer-side setting, which the HUD's labelled − + pair changes.
+## What harder/easier changes now: "gear", "erg" (a free ride's target power), "effort" (the simulated rider's
+## cadence), "intensity" (a workout), or "" when nothing can change. with_effort false gives the trainer-side setting, which the HUD's labelled − + pair changes.
 static func target(service: TrainerService, in_workout: bool, with_effort := true) -> String:
 	if service.gears_active():
 		return "gear"
+	if service.free_erg and service.controllable():
+		return "erg"
 	if with_effort and service.trainer is SimulatedTrainer:
 		return "effort"
 	if in_workout:
@@ -46,7 +48,7 @@ static func target(service: TrainerService, in_workout: bool, with_effort := tru
 
 
 ## Harder (+1) or easier (−1): a gear while virtual shifting is in use, else 5 rpm of cadence on the
-## simulated trainer, else the HUD's + or − (on_control gets "plus" or "minus").
+## simulated trainer (not in a free ride's ERG), else the HUD's + or − (on_control gets "plus" or "minus").
 static func apply(direction: int, service: TrainerService, on_control: Callable) -> void:
 	var kind := target(service, false)
 	if kind == "gear":

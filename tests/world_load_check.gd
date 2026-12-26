@@ -150,7 +150,7 @@ class FakeBackend extends BleBackend:
 	func is_available() -> bool:
 		return true
 
-	func write(_id: String, _service: String, _characteristic: String, bytes: PackedByteArray) -> void:
+	func _write(_id: String, _service: String, _characteristic: String, bytes: PackedByteArray) -> void:
 		writes.append(bytes)
 
 
@@ -168,6 +168,7 @@ func _check_trainer_road(recorder: RideRecorder, trainer: TrainerService) -> voi
 	trainer.trainer_mass_kg = 0.0
 	trainer.max_grade = 20.0
 	bike.values = {"power": 250, "cadence": 90.0}
+	bike._seen = {"power": INF, "cadence": INF}  # never goes quiet
 	var world = load("res://scenes/free_ride.tscn").instantiate()
 	root.add_child(world)
 	await world.loaded

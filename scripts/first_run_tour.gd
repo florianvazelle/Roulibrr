@@ -8,7 +8,7 @@ const STEPS := ["account", "devices", "ftp"]
 static var step := ""
 
 
-## The step after `after` ("" to start): devices only without a trainer, ftp only at the default FTP; "" ends it.
+## The step after `after` ("" to start): devices only without a trainer or power meter, ftp only at the default FTP; "" ends it.
 static func next(after: String, has_trainer: bool, default_ftp: bool) -> String:
 	var wanted := {"account": true, "devices": not has_trainer, "ftp": default_ftp}
 	for i in range(STEPS.find(after) + 1, STEPS.size()):
@@ -29,7 +29,7 @@ static func go_next(tree: SceneTree) -> void:
 	var trainer = tree.root.get_node("Trainer")
 	if step == "account":
 		profile.finish_tour()
-	var connected: bool = trainer.trainer != null and trainer.trainer.state == "connected"  # remembered but off still needs Devices
+	var connected := [trainer.trainer, trainer.power_meter].any(func(d): return d != null and d.state == "connected")  # remembered but off still needs Devices
 	step = next(step, connected,
 		profile.data.ftp_w == RiderProfile.DEFAULTS.ftp_w)
 	UI.go(tree, "devices_screen" if step == "devices" else "main_menu")

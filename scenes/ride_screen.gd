@@ -82,6 +82,7 @@ var _power_strip: PowerStrip
 var _fps: Label
 var _help: Button
 var _keys_card: Control
+var _key_buttons := []  # per row: the controller buttons shown while a Zwift controller is connected
 var _offer_card: Control
 var _top: HBoxContainer
 var _workout_start := 0  # sample index where the workout began
@@ -102,6 +103,8 @@ var _controls_stack: VBoxContainer
 var _buttons_row: HBoxContainer  # Pause, Lap, Finish or Back
 var _compact_row: HBoxContainer  # "More", then Camera, Settings and "?" when compact
 var _more_card: Control
+var _more_area: ScrollContainer  # everything in it but Close; scrolls when the window is too short
+var _more_list: VBoxContainer
 var _view_holder: Container  # Camera, Settings and "?": bare at the top right in large windows
 var _bottom_row: HBoxContainer
 var _strip: Control
@@ -115,11 +118,13 @@ var _settings_paused := false  # the ride was paused by opening them, so closing
 func _ready() -> void:
 	var restoring := Recorder.state != RideRecorder.State.IDLE
 	var noted: String = Recorder.ride.get("trainer", "simulated") if restoring else "simulated"
-	if Trainer.trainer == null:
+	if Trainer.main_device() == null:
 		if noted == "simulated" or not Trainer.bluetooth_available():
 			Trainer.use_simulated()
-		elif not Trainer.backend.picks_device and noted == Trainer.remembered.get("trainer", {}).get("id"):
-			Trainer.scan("trainer")  # the remembered trainer connects as soon as it is found
+		elif not Trainer.backend.picks_device:
+			for kind in ["trainer", "power"]:
+				if noted == Trainer.remembered.get(kind, {}).get("id"):
+					Trainer.scan(kind)  # the remembered device connects as soon as it is found
 	if Demo.active and Trainer.trainer is SimulatedTrainer:  # pedals on its own, so the ride starts by itself
 		Demo.start_rider(Trainer, Profile.data.ftp_w)
 	Audio.play_music("ride")
@@ -238,7 +243,7 @@ func _ready() -> void:
 	_build_overlays()
 	_build_debug()
 	Recorder.state_changed.connect(_update_buttons)
-	Trainer.control_pressed.connect(_on_control)
+	Trainer.control_pressed.connect(_do_action)
 	Trainer.devices_changed.connect(_update_buttons)
 	get_viewport().size_changed.connect(_fit)
 	_relayout(false)  # puts the banner in the metrics card; _fit then moves things again for small windows
@@ -326,15 +331,13 @@ func _build_trainer(parent: Control) -> void:
 	_status_row.size_flags_horizontal = SIZE_EXPAND_FILL
 	_trainer_name = UI.label(_status_row, "", "MutedLabel")
 	_trainer_name.size_flags_vertical = SIZE_SHRINK_CENTER
-	_reconnect = UI.primary_button(_status_row, "Reconnect", Trainer.scan.bind("trainer"))
-	if _workout and Trainer.trainer and Trainer.trainer.controllable:
+	_reconnect = UI.primary_button(_status_row, "Reconnect", func(): Trainer.scan(_reconnect_kind()))
+	if _workout.is_empty() or (Trainer.trainer and Trainer.trainer.controllable):
 		_erg = CheckButton.new()
 		_erg.text = "ERG"
 		_erg.focus_mode = FOCUS_NONE
-		_erg.button_pressed = true  # every workout starts in ERG
-		_erg.toggled.connect(func(on):  # off: the road grade and gears set the resistance
-			if _player:
-				_player.set_erg(on))
+		_erg.button_pressed = not _workout.is_empty()  # every workout starts in ERG, every free ride on the road
+		_erg.toggled.connect(_set_erg)
 		_trainer_head.add_child(_erg)
 	_pair_row = VBoxContainer.new()
 	_trainer_stack.add_child(_pair_row)
@@ -414,7 +417,7 @@ func _build_metrics(parent: Control) -> void:
 	tile.add_child(_tile_ink)
 	_power = UI.metric(_tile_ink, "Power", "W", "FocalLabel", "bolt", UI.C.text)
 	_power.sub.visible = true
-	_power_target = UI.label(_power.value.get_parent(), "", "MetricLabel")  # "/ 180 W" during a workout block
+	_power_target = UI.label(_power.value.get_parent(), "", "MetricLabel")  # "/ 180 W" in a workout block or a free ride's ERG
 	_power_target.self_modulate = Color(1, 1, 1, 0.7)  # dimmer than the power, in whichever ink the tile uses
 	_power_target.size_flags_vertical = SIZE_SHRINK_END
 	_power_target.visible = false
@@ -463,7 +466,8 @@ func _fit() -> void:
 				UI.align_unit(cell.value, cell.unit)
 	if compact != _layout_compact:
 		_relayout(compact)
-	_status_row.visible = Trainer.trainer == null  # a connected trainer is named in the F3 debug view
+	_fit_more()
+	_status_row.visible = Trainer.main_device() == null  # a connected trainer is named in the F3 debug view
 	_lap_best.visible = not compact
 	if _grade:
 		_grade.set_compact(compact)
@@ -503,10 +507,8 @@ func _relayout(compact: bool) -> void:
 		_overlay.move_child(_controls_holder, 1)
 		_status_row.reparent(_controls_stack, false)
 		_controls_stack.move_child(_status_row, 0)
-		_times.reparent(_more_card, false)
-		_more_card.move_child(_times, 0)
-		_trainer_stack.reparent(_more_card, false)
-		_more_card.move_child(_trainer_stack, 1)
+		_times.reparent(_more_list, false)
+		_trainer_stack.reparent(_more_list, false)
 		_view_holder.reparent(_compact_row, false)
 		_controls_stack.get_parent().remove_theme_stylebox_override("panel")  # floating mid-screen, it needs its card
 		_message_box.reparent(_overlay, false)
@@ -561,6 +563,11 @@ func _build_floating() -> void:
 func _place_floating() -> void:
 	_overlay_top.custom_minimum_size.y = _top.size.y + 8
 	_overlay_bottom.custom_minimum_size.y = _bottom_row.size.y + 8
+
+
+## The "More" card is as tall as its controls, up to what leaves Close and a margin inside the window.
+func _fit_more() -> void:
+	_more_area.custom_minimum_size.y = minf(_more_list.get_combined_minimum_size().y, get_viewport_rect().size.y - 88.0)
 
 
 func _toggle_more() -> void:
@@ -629,17 +636,17 @@ func _process(_delta: float) -> void:
 	_hr.set_value(UI.num(v.hr))
 	if v.hr != null and not _hr.value.get_parent().get_parent().visible:
 		UI.fade_visible(_hr.value.get_parent().get_parent(), true)  # stays once shown, so a strap dropout doesn't shift the bar
-	_power_target.visible = _player != null and not _player.done and not on_feel
+	var kind := _trainer_kind()
+	_power_target.visible = kind == "erg" or (_player != null and not _player.done and not on_feel)
 	_power.unit.visible = not _power_target.visible  # "176 / 180 W" rather than "176 W / 180 W"
 	if _power_target.visible:
-		_power_target.text = "/ %d W" % _player.current_target()
+		_power_target.text = "/ %d W" % (Trainer.erg_watts if kind == "erg" else _player.current_target())
 	_time.set_value(RiderProfile.format_duration(moving))
 	var distance_text := Profile.format_distance(s.distance.back() if moving else 0.0).split(" ")
 	_distance.set_value(distance_text[0])
 	_distance.unit.text = distance_text[1]
-	var kind := _trainer_kind()
 	_pair_row.visible = kind != ""
-	var parts := HudFormat.adjust_parts(kind, {"gear": Trainer.gear, "intensity": _player.offset if _player else 0.0}.get(kind, 0))
+	var parts := HudFormat.adjust_parts(kind, {"gear": Trainer.gear, "erg": Trainer.erg_watts, "intensity": _player.offset if _player else 0.0}.get(kind, 0))
 	_pair_caption.text = parts[0]
 	_pair_value.text = parts[1]
 	_pair_unit.text = parts[2]
@@ -805,7 +812,8 @@ func flash(text: String, seconds := 2.0) -> void:
 
 func _on_start() -> void:
 	Recorder.start(Profile.data.ftp_w)
-	Recorder.note("trainer", Trainer.trainer.id if Trainer.trainer is BleDevice else "simulated")
+	var device = Trainer.main_device()
+	Recorder.note("trainer", device.id if device is BleDevice else "simulated")
 	if _route:
 		Recorder.note("route", _route.name)
 		Recorder.note("route_id", RouteLibrary.selected_id)
@@ -845,6 +853,20 @@ func _set_offset(step: float) -> void:
 
 func _exit_tree() -> void:
 	WorkoutLibrary.selected = {}  # the next ride from the menu is a free ride
+	if Trainer.free_erg:
+		Trainer.set_road_grade(0.0)  # first: release_power sends the road at once, not the last climb
+		Trainer.release_power()
+
+
+## The ERG switch. Off: the road grade and gears set the resistance.
+func _set_erg(on: bool) -> void:
+	if _workout:
+		if _player:
+			_player.set_erg(on)
+	elif on:
+		Trainer.hold_power(Recorder.ride.get("samples", {}).get("power", []), Profile.data.ftp_w)
+	else:
+		Trainer.release_power()
 
 
 func _effort(rpm: int) -> void:
@@ -853,22 +875,18 @@ func _effort(rpm: int) -> void:
 		sim.add_effort(rpm)
 
 
-## A controller button: harder or easier by the same rule as the keys (RideKeys.target).
-func _on_control(action: String) -> void:
-	_reveal()
-	RideKeys.apply(1 if action in ["shift_up", "plus"] else -1, Trainer, _on_trainer_side)
-
-
 ## The trainer-side setting the HUD's labelled pair changes now, or "".
 func _trainer_kind() -> String:
 	return RideKeys.target(Trainer, not _workout.is_empty(), false)
 
 
-## The labelled − + pair: a gear or the workout intensity.
+## The labelled − + pair: a gear, a free ride's ERG target or the workout intensity.
 func _trainer_side(direction: int) -> void:
 	match _trainer_kind():
 		"gear":
 			Trainer.shift(direction)
+		"erg":
+			Trainer.step_erg(direction)
 		"intensity":
 			_set_offset(0.05 * direction)
 
@@ -899,6 +917,13 @@ func _input(event: InputEvent) -> void:
 	if action == "":
 		return
 	get_viewport().set_input_as_handled()
+	_do_action(action)
+
+
+## Runs a RideKeys action, from a key or a controller button.
+func _do_action(action: String) -> void:
+	if _settings:
+		return
 	_reveal()
 	if action == "help":
 		_toggle_keys()
@@ -908,6 +933,9 @@ func _input(event: InputEvent) -> void:
 		camera_pressed.emit()
 	elif action == "pause":
 		if Recorder.state != RideRecorder.State.IDLE:  # before the first pedal stroke there is nothing to pause
+			_toggle_pause()
+	elif action == "resume":  # an OpenBikeControl button
+		if Recorder.state == RideRecorder.State.PAUSED:
 			_toggle_pause()
 	elif action == "lap":
 		if Recorder.state == RideRecorder.State.RECORDING:
@@ -947,15 +975,40 @@ func _build_overlays() -> void:
 		var line := UI.row(_keys_card, 4)
 		for key in RideKeys.key_names(entry):
 			UI.keycap(line, key)
-		UI.label(line, entry.text).size_flags_vertical = SIZE_SHRINK_CENTER
+		var text := UI.label(line, entry.text)
+		text.size_flags_vertical = SIZE_SHRINK_CENTER
+		if entry.action in ["pause", "lap", "camera"]:
+			text.size_flags_horizontal = SIZE_EXPAND_FILL
+			_controller_buttons(line, entry.action)
 	UI.button(_keys_card, "Close", _toggle_keys).size_flags_horizontal = SIZE_SHRINK_END
 	_keys_card = _keys_card.get_parent()
 	_keys_card.hide()
 	_offer_card = UI.card(stack)
 	_offer_card.get_parent().hide()
 	_more_card = UI.card(stack)  # small windows: the rarer controls, moved here by _relayout
+	_more_area = ScrollContainer.new()
+	_more_area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_more_card.add_child(_more_area)
+	_more_list = VBoxContainer.new()
+	_more_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_more_area.add_child(_more_list)
+	_more_list.minimum_size_changed.connect(_fit_more)
 	UI.button(_more_card, "Close", _toggle_more).size_flags_horizontal = SIZE_SHRINK_END
 	_more_card.get_parent().hide()
+
+
+## The Zwift controller buttons that do an action, at the end of its row in the key list.
+func _controller_buttons(line: Control, action: String) -> void:
+	var group := UI.row(line, 4)
+	_key_buttons.append(group)
+	UI.icon(group, "controller", UI.C.muted, 20)
+	for button in ZwiftController.ACTIONS:
+		if ZwiftController.ACTIONS[button] != action:
+			continue
+		if button in ["left", "right"]:
+			UI.icon(group, "chevron", UI.C.text, 20).flip_h = button == "left"
+		else:
+			UI.keycap(group, button.to_upper())
 
 
 ## Sound and graphics (the profile screen's, saved the same way) in a modal over the ride. A running ride pauses
@@ -984,6 +1037,9 @@ func open_settings() -> UI.Modal:
 
 
 func _toggle_keys() -> void:
+	var zwift := Trainer.controller as ZwiftController
+	for group in _key_buttons:
+		group.visible = zwift != null and zwift.state == "connected"
 	_keys_card.visible = not _keys_card.visible
 
 
@@ -1002,15 +1058,23 @@ func _offer_low_fps() -> void:
 	_offer_card.get_parent().show()
 
 
+## The slot the Reconnect button looks for: the power meter when only that is remembered.
+func _reconnect_kind() -> String:
+	return "power" if Trainer.remembered.has("power") and not Trainer.remembered.has("trainer") else "trainer"
+
+
 func _update_buttons() -> void:
 	var idle := Recorder.state == RideRecorder.State.IDLE
-	_reconnect.visible = Trainer.trainer == null
-	_status_row.visible = Trainer.trainer == null
-	var remembered: String = Trainer.remembered.get("trainer", {}).get("name", "")
-	if Trainer.trainer is SimulatedTrainer:
-		_trainer_name.text = tr(Trainer.trainer.display_name)
-	elif Trainer.trainer:
-		_trainer_name.text = "%s · %s" % [tr(Trainer.trainer.display_name), tr(Trainer.trainer.kind_label())]
+	var device = Trainer.main_device()
+	_reconnect.visible = device == null
+	_status_row.visible = device == null
+	if _erg and _workout.is_empty():
+		_erg.visible = Trainer.controllable()  # a trainer can connect or drop during the ride
+	var remembered: String = Trainer.remembered.get(_reconnect_kind(), {}).get("name", "")
+	if device is SimulatedTrainer:
+		_trainer_name.text = tr(device.display_name)
+	elif device:
+		_trainer_name.text = "%s · %s" % [tr(device.display_name), tr(device.kind_label())]
 	else:
 		_trainer_name.text = "%s · %s" % [remembered, tr("Not connected")] if remembered else tr("Not connected")
 	_pause.visible = not idle

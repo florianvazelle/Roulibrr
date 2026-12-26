@@ -41,6 +41,8 @@ func _check(choice: String, size: Vector2i) -> void:
 	var back_gap: float = hud._back.get_global_rect().position.x - hud._controls_stack.get_global_rect().position.x
 	if absf(back_gap) > 0.5:
 		_fail("%s at %dx%d, waiting: Back starts %d px into the controls card" % [choice, size.x, size.y, back_gap])
+	if UI.is_compact(size):
+		await _check_more(hud, "%s at %dx%d, waiting, More" % [choice, size.x, size.y], size)
 	trainer.trainer.effort = 140
 	trainer.trainer._update()
 	for i in 10:
@@ -63,6 +65,17 @@ func _check(choice: String, size: Vector2i) -> void:
 			_fail("workout at %dx%d: ERG off shows the gear" % [size.x, size.y])
 		_measure(hud, "workout at %dx%d, ERG off" % [size.x, size.y], size)
 		hud._erg.button_pressed = true
+	else:  # ERG at its widest target
+		hud._erg.button_pressed = true
+		trainer.erg_watts = 1000
+		for i in 5:
+			await process_frame
+		if not hud._power_target.is_visible_in_tree() or hud._power_target.text != "/ 1000 W":
+			_fail("%s at %dx%d: the ERG target shows by the power" % [choice, size.x, size.y])
+		_measure(hud, "%s at %dx%d, ERG on" % [choice, size.x, size.y], size)
+		if UI.is_compact(size):
+			await _check_more(hud, "%s at %dx%d, ERG on, More" % [choice, size.x, size.y], size)
+		hud._erg.button_pressed = false
 	hud._debug_label.get_parent().visible = true  # the F3 debug view
 	for i in 5:
 		await process_frame
@@ -75,6 +88,8 @@ func _check(choice: String, size: Vector2i) -> void:
 			await _check_hiding(hud, "%s at %dx%d" % [choice, size.x, size.y])
 	if choice == "climb":
 		await _check_climb(hud, size)
+	if choice == "free":
+		await _check_keys(hud, size)
 	var recorder: RideRecorder = root.get_node("Recorder")
 	var settings: Control = hud.open_settings()  # sound and graphics over the ride: it pauses, and fits
 	for i in 10:
@@ -91,6 +106,19 @@ func _check(choice: String, size: Vector2i) -> void:
 	if recorder.state != RideRecorder.State.IDLE:
 		recorder.finish()
 	recorder.discard_current()
+
+
+## Small windows: the "More" card holds the ERG switch and stays inside the window with its Close button.
+func _check_more(hud: Control, name: String, size: Vector2i) -> void:
+	hud._toggle_more()
+	for i in 5:
+		await process_frame
+	var more: Control = hud._more_card.get_parent()
+	for problem in LayoutCheck.problems(more, Rect2(Vector2.ZERO, size)):
+		_fail("%s: %s" % [name, problem])
+	if not hud._erg.is_visible_in_tree() or not Rect2(Vector2.ZERO, size).encloses(more.get_global_rect()):
+		_fail("%s: the card holds the ERG switch and fits, got %s" % [name, more.get_global_rect()])
+	hud._toggle_more()
 
 
 ## Large windows: the ride controls top left, the metrics card centred with the banner in it, Camera, Settings
@@ -171,6 +199,46 @@ func _check_climb(hud: Control, size: Vector2i) -> void:
 	hud.update_route("Route progress", climb.end + 10.0)
 	if hud._banner.text != "Route progress" or hud._climb_profile.visible or not hud._route_profile.visible:
 		_fail("%s: over the top the banner shows the route again, got \"%s\"" % [name, hud._banner.text])
+
+
+## The key list fits in every language, and shows a Zwift controller's buttons only while one is connected.
+func _check_keys(hud: Control, size: Vector2i) -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var kept := trainer.controller
+	var locale := TranslationServer.get_locale()
+	var backend := BleBackend.new()
+	var zwift := ZwiftController.new(backend, "9", "Zwift Ride", PackedStringArray(["fc82"]))
+	for connected in [false, true]:
+		trainer.controller = zwift if connected else null
+		for lang in ["en", "fr", "de", "es", "it", "pt", "nl"]:
+			TranslationServer.set_locale(lang)
+			hud._toggle_keys()
+			for i in 3:
+				await process_frame
+			var name := "key list at %dx%d, %s, controller %s" % [size.x, size.y, lang, connected]
+			for problem in LayoutCheck.problems(hud._keys_card, Rect2(Vector2.ZERO, size)):
+				_fail("%s: %s" % [name, problem])
+			if not Rect2(Vector2.ZERO, size).encloses(hud._keys_card.get_global_rect()):
+				_fail("%s: outside the window, %s" % [name, hud._keys_card.get_global_rect()])
+			if hud._key_buttons.size() != 3 or hud._key_buttons.any(func(g): return g.is_visible_in_tree() != connected):
+				_fail("%s: 3 rows show buttons only with a controller" % name)
+			hud._toggle_keys()
+	var pause: Array = hud._key_buttons[0].get_children()
+	if pause.size() != 3 or not pause[1] is Label or pause[1].text != "A" or not pause[2].texture.resource_path.ends_with("chevron.svg"):
+		_fail("the pause row shows A and the right arrow")
+	zwift.on_disconnected()
+	hud._toggle_keys()
+	if hud._key_buttons.any(func(g): return g.visible):
+		_fail("a controller that dropped shows no buttons")
+	hud._toggle_keys()
+	trainer.controller = BleDevice.new(backend, "8", "OpenBikeControl", PackedStringArray(["f680"]))
+	hud._toggle_keys()
+	if hud._key_buttons.any(func(g): return g.visible):
+		_fail("an OpenBikeControl controller shows no Zwift buttons")
+	hud._toggle_keys()
+	TranslationServer.set_locale(locale)
+	trainer.controller = kept
+	backend.free()
 
 
 ## The grade readout sits in the lap card on free and route rides, never in the banner, and workouts have none.

@@ -33,7 +33,7 @@
   "brand": "Tacx",
   "model": "NEO 2T Smart",
   "status": "should_work",
-  "note": "Bluetooth FTMS once its firmware is up to date in the maker's app."
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
  },
  {
   "brand": "Tacx",
@@ -51,7 +51,37 @@
   "brand": "Tacx",
   "model": "Vortex Smart",
   "status": "should_work",
-  "note": "Bluetooth FTMS once its firmware is up to date in the maker's app."
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
+ },
+ {
+  "brand": "Tacx",
+  "model": "Neo Smart",
+  "status": "should_work",
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
+ },
+ {
+  "brand": "Tacx",
+  "model": "Neo 2 Smart",
+  "status": "should_work",
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
+ },
+ {
+  "brand": "Tacx",
+  "model": "Flow Smart",
+  "status": "should_work",
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
+ },
+ {
+  "brand": "Tacx",
+  "model": "Bushido Smart",
+  "status": "should_work",
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
+ },
+ {
+  "brand": "Tacx",
+  "model": "Genius Smart",
+  "status": "should_work",
+  "note": "Uses Tacx's own Bluetooth protocol: ERG and simulation should work, but nobody has confirmed it yet. Calibrate it in the Tacx app."
  },
  {
   "brand": "Tacx",

@@ -38,7 +38,7 @@ func unavailable_reason() -> String:
 	return _plugin.unavailableReason()
 
 
-func scan(kind: String, all := false) -> void:
+func _scan(kind: String, all: bool) -> void:
 	if _plugin.unavailableReason() == PERMISSION_REASON:
 		_pending_scan = kind
 		_pending_all = all
@@ -57,23 +57,23 @@ func on_permission_result(granted: bool) -> void:
 	_pending_scan = ""
 
 
-func stop_scan() -> void:
+func _stop_scan() -> void:
 	_plugin.stopScan()
 
 
-func connect_device(id: String) -> void:
+func _connect_device(id: String) -> void:
 	_plugin.connectDevice(id)
 
 
-func subscribe(id: String, _service: String, characteristic: String) -> void:
+func _subscribe(id: String, _service: String, characteristic: String) -> void:
 	_plugin.subscribe(id, characteristic)
 
 
-func write(id: String, _service: String, characteristic: String, bytes: PackedByteArray) -> void:
+func _write(id: String, _service: String, characteristic: String, bytes: PackedByteArray) -> void:
 	_plugin.write(id, characteristic, bytes)
 
 
-func disconnect_device(id: String) -> void:
+func _disconnect_device(id: String) -> void:
 	_plugin.disconnectDevice(id)
 
 

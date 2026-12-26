@@ -1,10 +1,8 @@
 class_name ZwiftController
 extends BleDevice
 ## A Zwift Click, Click v2, Ride or Play controller, following BikeControl's implementation
-## (see openspec zwift-cog-compatibility design). Reports each newly pressed button as
-## shift_up, shift_down, plus or minus; other buttons are ignored.
-
-signal pressed(action: String)
+## (see openspec zwift-cog-compatibility and controller-actions designs). Reports each newly pressed
+## button as its RideKeys action; buttons without one (on/off, power-up, paddles) are ignored.
 
 const SERVICE := "0001"  # Click v1, Play: 00000001-19CA-4651-86E5-FA29DCDD09D1
 const RIDE_SERVICE := "fc82"  # Ride, Click v2
@@ -17,12 +15,23 @@ const CLICK_V2_START := [0xFF, 0x04, 0x00]
 const CLICK := 0x37
 const PLAY := 0x07
 const RIDE := 0x23
-## Ride button bits (a press clears its bit) and their actions.
-const RIDE_BUTTONS := {0x2: "plus", 0x8: "minus", 0x20: "minus", 0x40: "plus",
-	0x100: "shift_up", 0x200: "shift_down", 0x1000: "shift_up", 0x2000: "shift_down"}
+## Ride and Click v2 button bits; a press clears its bit.
+const RIDE_BUTTONS := {0x1: "left", 0x2: "up", 0x4: "right", 0x8: "down", 0x10: "a", 0x20: "b", 0x40: "y", 0x80: "z",
+	0x100: "shift_up_left", 0x200: "shift_down_left", 0x1000: "shift_up_right", 0x2000: "shift_down_right"}
+## Message fields of the Click and of each Play side; 0 means pressed.
+const CLICK_BUTTONS := {1: "plus", 2: "minus"}
+const PLAY_LEFT := {2: "up", 3: "left", 4: "right", 5: "down", 6: "side_left"}
+const PLAY_RIGHT := {2: "y", 3: "z", 4: "a", 5: "b", 6: "side_right"}
+## What each button does during a ride, in RideKeys' action names.
+const ACTIONS := {"plus": "harder", "up": "harder", "y": "harder", "side_right": "harder",
+	"shift_up_left": "harder", "shift_up_right": "harder",
+	"minus": "easier", "down": "easier", "b": "easier", "side_left": "easier",
+	"shift_down_left": "easier", "shift_down_right": "easier",
+	"a": "pause", "right": "pause", "z": "lap", "left": "camera"}
 
 var _service := SERVICE
 var _held := []
+var _click_v2 := false
 
 
 func _init(backend: BleBackend, device_id: String, device_name: String, device_services: PackedStringArray) -> void:
@@ -32,7 +41,6 @@ func _init(backend: BleBackend, device_id: String, device_name: String, device_s
 	_backend.subscribe(id, _service, ASYNC)
 	_backend.subscribe(id, _service, SYNC_TX)
 	_backend.write(id, _service, SYNC_RX, PackedByteArray(RIDE_ON))
-	print("[click-debug] %s connected, service %s, services %s" % [id.right(5), _service, services])  # TEMP
 
 
 func kind_label() -> String:
@@ -40,44 +48,32 @@ func kind_label() -> String:
 
 
 func on_notified(_characteristic: String, bytes: PackedByteArray) -> void:
-	print("[click-debug] %s %s %s -> %s" % [id.right(5), _characteristic, bytes.hex_encode(), actions(bytes)])  # TEMP: remove after the Click diagnosis
 	if bytes.slice(0, 8) == PackedByteArray(RIDE_ON + CLICK_V2_ANSWER):
+		_click_v2 = true
 		_backend.write(id, _service, SYNC_RX, PackedByteArray(CLICK_V2_START))
 		return
-	var now = actions(bytes)
+	var now = buttons(bytes)
 	if now == null:
 		return  # battery, idle or handshake messages
-	for action in now:
-		if not action in _held:
-			pressed.emit(action)
+	for button in now:
+		if not button in _held:
+			# a Click v2 sends its − as the Ride's left shift up
+			pressed.emit("easier" if _click_v2 and button == "shift_up_left" else ACTIONS[button])
 	_held = now
 
 
-## Actions of the buttons held in a button notification, or null for other messages.
-static func actions(b: PackedByteArray) -> Variant:
+## Names of the buttons held in a button notification, or null for other messages.
+static func buttons(b: PackedByteArray) -> Variant:
 	if b.is_empty() or not b[0] in [CLICK, PLAY, RIDE]:
 		return null
 	var f := varints(b.slice(1))
-	var out := []
-	match b[0]:
-		CLICK:  # field 1 is +, field 2 is −; 0 means pressed
-			if f.get(1, 1) == 0:
-				out.append("shift_up")
-			if f.get(2, 1) == 0:
-				out.append("shift_down")
-		PLAY:  # field 1 is 0 on the right side; 2 Y/up, 5 B/down, 6 shoulder; 0 means pressed
-			if f.get(2, 1) == 0:
-				out.append("plus")
-			if f.get(5, 1) == 0:
-				out.append("minus")
-			if f.get(6, 1) == 0:
-				out.append("shift_up" if f.get(1, 1) == 0 else "shift_down")
-		RIDE:
-			var buttons: int = f.get(1, 0xFFFFFFFF)
-			for bit in RIDE_BUTTONS:
-				if buttons & bit == 0 and not RIDE_BUTTONS[bit] in out:
-					out.append(RIDE_BUTTONS[bit])
-	return out
+	if b[0] == RIDE:
+		var map: int = f.get(1, 0xFFFFFFFF)
+		return RIDE_BUTTONS.keys().filter(func(bit): return map & bit == 0).map(func(bit): return RIDE_BUTTONS[bit])
+	var names := CLICK_BUTTONS
+	if b[0] == PLAY:
+		names = PLAY_RIGHT if f.get(1, 1) == 0 else PLAY_LEFT
+	return names.keys().filter(func(field): return f.get(field, 1) == 0).map(func(field): return names[field])
 
 
 ## Varint fields of a protobuf message by field number; other wire types are skipped.

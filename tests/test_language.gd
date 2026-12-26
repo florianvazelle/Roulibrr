@@ -4,7 +4,7 @@ extends RefCounted
 const CSV := "res://assets/i18n/strings.csv"
 ## Literals the patterns catch that never reach the screen as words (theme variations, keys, file names, units).
 const NOT_TEXT := ["MutedLabel", "SectionLabel", "title", "application/gpx+xml", "%.1f mph",
-	"ride-%04d-%02d-%02d-%02d%02d.%s", "warn", "library", "variant", "gear", "effort", "intensity", "erg", "unknown", "rpm",
+	"warn", "library", "variant", "gear", "effort", "intensity", "power", "erg", "unknown", "rpm",
 	"free", "steady", "ramp"]  # workout editor block kinds
 ## The first string literal of a call or assignment that puts text on screen, or of an explicit translation.
 const PATTERNS := [
@@ -63,9 +63,17 @@ static func ui_strings() -> Array:
 		WorkoutLibrary.EFFORTS, WorkoutLibrary.SORTS, WorkoutLibrary.TABS, WorkoutLibrary.RACES, ["Any race", "Imported"],
 		_const_strings("res://scenes/workouts_screen.gd", "LENGTHS"),
 		_const_strings("res://scenes/workouts_screen.gd", "MAX_TSS"),
-		["Music", "Ambient", "Cues", "controllable trainer", "power only", "heart rate", "ride controller"],
+		["Music", "Ambient", "Cues", "controllable trainer", "power only", "heart rate", "ride controller",
+			"speed or cadence sensor", "speed only", "OpenBikeControl controller"],
 		_const_strings("res://scenes/devices_screen.gd", "TIPS"),
-		["Smart trainer", "Heart rate strap", "Ride controller", "Unknown device"],  # devices_screen KIND_TEXT
+		_const_strings("res://scenes/devices_screen.gd", "LOG_TEXT"),
+		["Smart trainer", "Power meter", "Heart rate strap", "Speed or cadence sensor", "Ride controller", "Unknown device",
+			"Trainer", "Speed / cadence", "Heart rate", "Controller", "Pick a trainer", "Pick a power meter",
+			"Pick a speed or cadence sensor", "Pick a heart rate strap", "Pick a controller",
+			"Speed only: ride speed comes from your power",
+			"Shift, + and −. On Click v2, Play and Ride, also: A or right arrow to pause, Z for a lap, left arrow for the camera.",
+			"Shift, pause, laps and camera, on the buttons you set up on the controller or in its app.",
+			"trainer or power meter"],  # devices_screen KIND_TEXT, SLOTS, PICK_TITLE, capability; KIND_NAMES
 		TrainerList.LABELS.values(), TrainerList.load_models().map(func(m): return m.note), [BleDevice.HELD_TEXT],
 		_const_strings("res://scenes/my_rider.gd", "ROWS").filter(func(s): return s != s.to_lower()),
 		RiderLook.items().values().reduce(func(all, list): return all + list.map(func(i): return i.name), []),

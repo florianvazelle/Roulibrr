@@ -6,7 +6,6 @@ Makes a single-speed drivetrain such as Zwift Cog feel geared on route rides: th
 
 ## Requirements
 
-
 ### Requirement: Virtual shifting setting
 The devices screen SHALL offer a Virtual shifting switch, on by default, shown only while a controllable trainer (an FTMS trainer or the simulated trainer) is connected, and stored per profile under a new key so a value saved by older builds is ignored. A Zwift Cog cannot be detected over Bluetooth, so compatibility SHALL be judged from the trainer alone.
 
@@ -16,14 +15,14 @@ The devices screen SHALL offer a Virtual shifting switch, on by default, shown o
 
 #### Scenario: Turned on
 - **WHEN** the rider turns the switch back on after turning it off, and starts a free ride with an FTMS trainer
-- **THEN** the HUD shows a gear and the trainer receives power targets instead of a grade
+- **THEN** the HUD shows a gear and the grade the trainer receives follows that gear
 
 #### Scenario: Saved by an older build
 - **WHEN** the settings file holds `virtual_shifting: false` from an older build and an FTMS trainer is connected
 - **THEN** the switch is on
 
 ### Requirement: Gear table
-The system SHALL offer 24 virtual gears, with gear ratios rising progressively from 0.75 (gear 1) to 5.49 (gear 24), and SHALL start each session in gear 12. Shifting past gear 1 or gear 24 SHALL keep the gear unchanged.
+The system SHALL offer 24 virtual gears, with gear ratios rising progressively from 0.75 (gear 1) to 5.49 (gear 24), and SHALL start each session in the gear whose ratio is closest to the real gear's. Shifting past gear 1 or gear 24 SHALL keep the gear unchanged.
 
 #### Scenario: Top gear
 - **WHEN** the rider is in gear 24 and shifts up
@@ -33,24 +32,36 @@ The system SHALL offer 24 virtual gears, with gear ratios rising progressively f
 - **WHEN** the gear table is read
 - **THEN** gear 1 is 0.75, gear 24 is 5.49 and every gear is higher than the one before
 
+#### Scenario: Starting gear
+- **WHEN** a session starts with the default 50×17 real gear
+- **THEN** the gear is 17
+
 ### Requirement: Gear to resistance
-While gears are in use, the system SHALL set the trainer's ERG target to the power the road model needs at the virtual speed, where virtual speed is cadence × gear ratio × 2.105 m wheel circumference, on the road grade scaled by the grade difficulty, for the rider weight plus the chosen bike's weight. Without cadence it SHALL fall back to the grade simulation.
+While gears are in use, the system SHALL send the trainer a simulation grade, never a power target. The grade SHALL make the trainer push back with the force the road needs at the rider's speed, multiplied by the virtual gear's ratio over the real gear's ratio, given that the flywheel turns at the speed the real gear gives. It SHALL start from the scaled road grade, use the rider weight plus the chosen bike's weight, need no cadence, and be clamped to -25 % and 40 %.
 
 #### Scenario: Harder gear
-- **WHEN** the rider holds 90 rpm on a flat road and shifts from gear 12 to gear 13
-- **THEN** the trainer's power target rises
+- **WHEN** the rider rides on a flat road and shifts up one gear
+- **THEN** the grade sent rises
 
 #### Scenario: Climbing
-- **WHEN** the rider holds the same gear and cadence and the road goes from 0 % to 6 %
-- **THEN** the trainer's power target rises
-
-#### Scenario: No cadence
-- **WHEN** the trainer reports no cadence
-- **THEN** the trainer receives the scaled road grade as a simulation command
+- **WHEN** the rider holds the same gear and the road goes from 0 % to 6 %
+- **THEN** the grade sent rises
 
 #### Scenario: Heavier rider
-- **WHEN** two riders of 60 kg and 90 kg hold the same gear and cadence on a 6 % climb
-- **THEN** the 90 kg rider's power target is higher
+- **WHEN** the trainer mass is set to 75 kg and two riders of 60 kg and 90 kg hold the same gear at the same speed on a 6 % climb
+- **THEN** the 90 kg rider's trainer receives a higher grade
+
+#### Scenario: Same gear as the bike
+- **WHEN** the virtual gear's ratio equals the real gear's
+- **THEN** the grade sent is the scaled road grade
+
+#### Scenario: No cadence
+- **WHEN** the trainer reports power but no cadence and the rider shifts up on a climb
+- **THEN** the grade sent rises
+
+#### Scenario: Very hard gear on a steep climb
+- **WHEN** the grade worked out for the gear is above 40 %
+- **THEN** the trainer receives 40 %
 
 ### Requirement: Shifting
 The rider SHALL be able to shift with a paired controller's shift buttons, with the Up and Page Up (harder) and Down and Page Down (easier) keys, and with − and + gear buttons on the HUD.
@@ -67,19 +78,19 @@ The rider SHALL be able to shift with a paired controller's shift buttons, with 
 Whenever gears are in use, the HUD SHALL show the current gear out of 24 with its − and + gear buttons and a bar per gear, the gear in use highlighted. The gear SHALL be hidden while gears are not in use.
 
 #### Scenario: Gear shown
-- **WHEN** a free ride or real road ride starts with a controllable trainer
-- **THEN** the HUD reads "Gear 12/24"
+- **WHEN** a free ride or real road ride starts with a controllable trainer and the default real gear
+- **THEN** the HUD reads "Gear 17/24"
 
 #### Scenario: Gear follows the workout ERG switch
 - **WHEN** the rider turns ERG off during a workout block
 - **THEN** the HUD shows the gear in place of the workout intensity, and turning ERG back on hides it again
 
 ### Requirement: When gears are in use
-Virtual gears SHALL be in use whenever the Virtual shifting switch is on, a controllable trainer (a connected FTMS trainer or the simulated trainer) is in use and ERG is off: on every free ride and real road ride, and in a workout while its ERG switch is off or during a free ride or on-feel block. They SHALL NOT be in use with a power-only source, with no trainer, while ERG is on, or while the switch is off.
+Virtual gears SHALL be in use whenever the Virtual shifting switch is on, a controllable trainer (a connected FTMS trainer or the simulated trainer) is in use and ERG is off: on every free ride and real road ride while its ERG switch is off, and in a workout while its ERG switch is off or during a free ride or on-feel block. They SHALL NOT be in use with a power-only source, with no trainer, while ERG is on, or while the switch is off.
 
 #### Scenario: First free ride
 - **WHEN** the app starts for the first time with an FTMS trainer connected and the rider starts a free ride
-- **THEN** the HUD shows "Gear 12/24" and the trainer receives power targets from the gear
+- **THEN** the HUD shows "Gear 17/24" and the trainer receives simulation grades that follow the gear
 
 #### Scenario: Real road
 - **WHEN** the rider starts a real road ride with a controllable trainer
@@ -88,6 +99,10 @@ Virtual gears SHALL be in use whenever the Virtual shifting switch is on, a cont
 #### Scenario: Workout with ERG on
 - **WHEN** a workout block with a target runs with ERG on
 - **THEN** gears are not in use and the trainer holds the block target
+
+#### Scenario: Free ride with ERG on
+- **WHEN** the rider turns ERG on during a free ride
+- **THEN** gears are not in use and no gear is shown, and turning ERG off brings back the same gear
 
 #### Scenario: Power meter only
 - **WHEN** the trainer slot holds a power-only source
@@ -111,3 +126,18 @@ While the Virtual shifting switch is on and a controllable trainer is connected,
 #### Scenario: Switch off
 - **WHEN** the rider turns the switch off on the Devices screen and returns home
 - **THEN** the device pill no longer shows the cassette icon
+
+### Requirement: Real gear setting
+While the Virtual shifting switch is shown and on, the devices screen SHALL let the rider set the real gear the bike stays in on the trainer: chainring teeth (20–60, default 50) and cog teeth (9–40, default 17), stored per profile. Changing either SHALL move the current gear to the starting gear for the new real gear.
+
+#### Scenario: Zwift Cog
+- **WHEN** the rider sets a 34-tooth chainring and a 14-tooth cog
+- **THEN** both are kept after a restart and the next ride starts in gear 15
+
+#### Scenario: Older settings file
+- **WHEN** the settings file has no real gear
+- **THEN** the real gear is 50×17
+
+#### Scenario: Switch off
+- **WHEN** Virtual shifting is off
+- **THEN** the chainring and cog settings are not shown

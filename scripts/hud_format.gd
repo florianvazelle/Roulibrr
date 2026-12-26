@@ -74,12 +74,14 @@ static func date_line(start: int) -> String:
 
 
 ## The caption, number and unit of the HUD's trainer-side − + pair for a RideKeys.target kind: ["Gear", "12", "/ 24"],
-## or ["Intensity", "+5", "%"]. value is the gear or the intensity offset (0.05 = +5 %).
+## ["Target", "180", "W"] or ["Intensity", "+5", "%"]. value is the gear, the watts or the intensity offset (0.05 = +5 %).
 ## The caption is left for its label to translate.
 static func adjust_parts(kind: String, value: float) -> Array:
 	match kind:
 		"gear":
 			return ["Gear", str(int(value)), "/ %d" % TrainerService.GEARS]
+		"erg":
+			return ["Target", str(int(value)), "W"]
 		"intensity":
 			return ["Intensity", "%+d" % roundi(value * 100), "%"]
 	return ["", "", ""]

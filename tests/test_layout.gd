@@ -84,7 +84,7 @@ func test_power_subline(t) -> void:
 
 func test_adjust_parts(t) -> void:
 	for c in [["gear", 12, ["Gear", "12", "/ 24"]], ["intensity", 0.05, ["Intensity", "+5", "%"]],
-			["intensity", -0.1, ["Intensity", "-10", "%"]], ["erg", 180, ["", "", ""]],
+			["intensity", -0.1, ["Intensity", "-10", "%"]], ["erg", 180, ["Target", "180", "W"]],
 			["", 0, ["", "", ""]]]:
 		t.check(HudFormat.adjust_parts(c[0], c[1]) == c[2], "%s: got %s" % [c[0], HudFormat.adjust_parts(c[0], c[1])])
 
