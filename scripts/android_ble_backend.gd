@@ -15,6 +15,7 @@ static func plugin_loaded() -> bool:
 
 
 func _init() -> void:
+	super()  # hooks the log to the signals
 	picks_device = false
 	if plugin_loaded():
 		_plugin = Engine.get_singleton("RoulibrrBle")

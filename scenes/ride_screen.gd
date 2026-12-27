@@ -7,6 +7,8 @@ signal time_of_day_changed
 ## A new best lap; the free ride world celebrates it.
 signal success
 
+## Below this width, captions and big numbers leave the top row no room for heart rate. Every 16:9 window is 1152 wide.
+const CAPTIONS_WIDTH := 1280
 const FINISH_HOLD_S := 1.0
 ## Seconds without input before the controls fade out while the ride records.
 const HIDE_AFTER_S := 4.0
@@ -450,18 +452,20 @@ func _fit() -> void:
 	if _power.value.is_inside_tree():
 		UI.align_unit(_power.value, _power.unit)
 		UI.align_unit(_power.value, _power_target)
-	for cell in [_power, _speed, _cadence, _hr, _time, _distance]:  # small windows: the icons name the cells
-		cell.caption.visible = not compact
+	var captions: bool = not compact and (window.x >= CAPTIONS_WIDTH or not _hr.value.get_parent().get_parent().visible)
+	_top.add_theme_constant_override("separation", 16 if captions or compact else 8)
+	for cell in [_power, _speed, _cadence, _hr, _time, _distance]:  # without captions, the icons name the cells
+		cell.caption.visible = captions
 		if cell != _power:
-			cell.caption.get_parent().get_child(0).visible = compact
+			cell.caption.get_parent().get_child(0).visible = not captions
 		# small windows draw at SMALL_WINDOW_SCALE, so 13 there is ~17 px and keeps the top row inside 593 px
 		for small in [cell.unit, cell.sub]:
-			if compact:
+			if not captions:
 				small.add_theme_font_size_override("font_size", 13)
 			else:
 				small.remove_theme_font_size_override("font_size")
 		if cell in [_speed, _cadence, _hr]:
-			cell.value.theme_type_variation = "HudLineLabel" if compact else "MetricLabel"
+			cell.value.theme_type_variation = "MetricLabel" if captions else "HudLineLabel"
 			if cell.value.is_inside_tree():
 				UI.align_unit(cell.value, cell.unit)
 	if compact != _layout_compact:
@@ -476,7 +480,7 @@ func _fit() -> void:
 	for line in [_banner, _banner_next]:  # large: wraps at the numbers' width rather than widening the metrics card
 		line.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
 	_banner.custom_minimum_size.x = window.x - 92 if compact and _route == null else 0.0  # margins and panel padding
-	var chart_height := 56.0 if compact else 110.0
+	var chart_height := 56.0 if compact else 72.0 if window.y < 700.0 else 110.0  # 16:9 windows are 648 high: a workout's cards need the room
 	if _route_map:
 		_route_map.custom_minimum_size = Vector2(90, 56) if compact else Vector2(120, 90)
 	if _route_profile:
@@ -636,6 +640,7 @@ func _process(_delta: float) -> void:
 	_hr.set_value(UI.num(v.hr))
 	if v.hr != null and not _hr.value.get_parent().get_parent().visible:
 		UI.fade_visible(_hr.value.get_parent().get_parent(), true)  # stays once shown, so a strap dropout doesn't shift the bar
+		_fit()
 	var kind := _trainer_kind()
 	_power_target.visible = kind == "erg" or (_player != null and not _player.done and not on_feel)
 	_power.unit.visible = not _power_target.visible  # "176 / 180 W" rather than "176 W / 180 W"

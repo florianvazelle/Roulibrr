@@ -19,6 +19,7 @@ func _initialize() -> void:
 	for choice in ["workout", "free", "climb"]:
 		for size in SIZES:
 			await _check(choice, size)
+	await _check_heart_rate()
 	Demo.active = false
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
@@ -106,6 +107,48 @@ func _check(choice: String, size: Vector2i) -> void:
 	if recorder.state != RideRecorder.State.IDLE:
 		recorder.finish()
 	recorder.discard_current()
+
+
+## Every 16:9 window is 1152x648 logical: with heart rate and the widest numbers, the HUD fits in every language.
+func _check_heart_rate() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var size := Vector2i(1152, 648)
+	for choice in ["workout", "climb"]:
+		for lang in ["en", "fr", "de", "es", "it", "pt", "nl"]:
+			TranslationServer.set_locale(lang)
+			Demo.prepare(choice, trainer)
+			Demo.active = false
+			trainer.trainer.effort = 140
+			trainer.trainer._update()
+			var viewport := SubViewport.new()
+			viewport.size = size
+			root.add_child(viewport)
+			var hud: Control = load("res://scenes/ride_screen.tscn").instantiate()
+			viewport.add_child(hud)
+			for strap in [false, true]:
+				hud.set_process(true)
+				for i in 10:
+					if strap:
+						trainer.trainer.values["hr"] = 188
+					await process_frame
+				hud.set_process(false)  # keep the numbers set here
+				hud._power.set_value("999")
+				hud._power_target.text = "/ 350 W"
+				hud._power_target.visible = true
+				hud._power.unit.visible = false
+				hud._time.set_value("1:59:59")
+				hud._distance.set_value("100.0")
+				for i in 3:
+					await process_frame
+				if hud._hr.value.is_visible_in_tree() != strap:
+					_fail("%s, %s: heart rate shows only with a strap" % [choice, lang])
+				_measure(hud, "%s at 1152x648, %s, strap %s" % [choice, lang, strap], size)
+			viewport.free()
+			if recorder.state != RideRecorder.State.IDLE:
+				recorder.finish()
+			recorder.discard_current()
+	TranslationServer.set_locale("en")
 
 
 ## Small windows: the "More" card holds the ERG switch and stays inside the window with its Close button.

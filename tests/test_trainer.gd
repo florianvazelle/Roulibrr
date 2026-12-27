@@ -1863,6 +1863,39 @@ func test_ble_log_session_order(t) -> void:
 	service.free()
 
 
+## Each platform has its own _init, which must call the base's. The web one needs a browser, so its source is read.
+func test_ble_log_hears_every_platform(t) -> void:
+	for backend in [NativeBleBackend.new(), AndroidBleBackend.new()]:
+		backend.connected.emit("1", PackedStringArray(["1826"]))
+		backend.notified.emit("1", "2ad9", _bytes([0x80, 0x00, 0x01]))
+		var text := "\n".join(_log(backend))
+		t.check(text.contains("connected d1 1826") and text.contains("< d1 2ad9 800001"), "incoming events are logged, got %s" % text)
+		backend.free()
+	t.check(FileAccess.get_file_as_string("res://scripts/web_ble_backend.gd").contains("func _init() -> void:\n\tsuper()"), "web calls super()")
+
+
+## A retry can overlap the connection the rider asked for, so "connected" comes twice.
+func test_connected_twice_keeps_the_link(t) -> void:
+	var service := _service(t, "hr")
+	service.backend.device_found.emit("1", "Polar H10")
+	service.backend.connected.emit("1", PackedStringArray(["180d"]))
+	var strap := service.heart_rate
+	service.backend.connected.emit("1", PackedStringArray(["180d"]))
+	t.check((service.backend as FakeBackend).disconnects.is_empty() and service.heart_rate == strap, "the strap stays connected")
+	t.check(service.remembered.hr.name == "Polar H10", "and keeps its name, got %s" % service.remembered.hr.name)
+	var now := [100.0]
+	service.clock = func(): return now[0]
+	service.backend.disconnected.emit("1")
+	service.connect_found("1")
+	var attempts: int = (service.backend as FakeBackend).connects.size()
+	now[0] = 110.0
+	service._retry_dropped()
+	t.check((service.backend as FakeBackend).connects.size() == attempts, "the retry waits while the rider's own attempt runs")
+	service.backend.connected.emit("1", PackedStringArray(["180d"]))
+	t.check(service.heart_rate != strap and service.heart_rate.state == "connected", "a real reconnection still works")
+	service.free()
+
+
 func test_ble_log_masks_heart_rate_and_long_messages(t) -> void:
 	for sample in [["2a37", [0x10, 142, 0xA0, 0x01], "10xxxxxx"], ["2a37", [0x11, 142, 0, 0xA0, 0x01], "11xxxxxxxx"],
 			["2A37", [0x00, 142], "00xx"], ["2a37", [], ""],

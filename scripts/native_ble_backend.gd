@@ -11,6 +11,7 @@ static func library_loaded() -> bool:
 
 
 func _init() -> void:
+	super()  # hooks the log to the signals
 	picks_device = false
 	if library_loaded():
 		_native = ClassDB.instantiate("NativeBle")

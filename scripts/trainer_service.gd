@@ -342,6 +342,8 @@ func connect_found(id: String) -> void:
 	scanning = false
 	if found.has(id):
 		found[id].connecting = true
+	if _reconnect.has(id):  # its own retry waits, or the device would be connected twice
+		_reconnect[id].next_at = clock.call() + RECONNECT_DELAYS[-1]
 	backend.connect_device(id)
 	found_changed.emit()
 
@@ -496,6 +498,9 @@ func _on_found(id: String, device_name: String, rssi := 0, services := PackedStr
 
 
 func _on_connected(id: String, services: PackedStringArray) -> void:
+	var current: BleDevice = _devices.get(id)
+	if current != null and current.state == "connected":
+		return  # a retry that overlapped the rider's own connection: replacing the device would drop its link
 	var again: Dictionary = _reconnect.get(id, {})
 	_reconnect.erase(id)
 	var kind: String = again.get("kind", _scan_kind)

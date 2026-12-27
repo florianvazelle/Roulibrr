@@ -108,6 +108,7 @@ var _callback: JavaScriptObject  # kept alive: JS holds only a weak handle
 
 
 func _init() -> void:
+	super()  # hooks the log to the signals
 	picks_device = true
 	JavaScriptBridge.eval(SHIM, true)
 	_js = JavaScriptBridge.get_interface("roulibrrBle")
