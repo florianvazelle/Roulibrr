@@ -91,7 +91,7 @@ Each profile SHALL have its own rider fields (weight, FTP, max heart rate, units
 - **THEN** no recovery is offered, and it is offered when Anna becomes active
 
 ### Requirement: Choosing the active profile
-When 2 or more profiles exist, the app SHALL open on a "Who's riding?" screen listing every profile by name; picking one makes it active and opens Home. With one profile the app SHALL open on Home, except on the first launch, where the first-run tour opens "Who's riding?" whatever the number of profiles. Home SHALL show a square tile in the rider's colour, in the style of the "Who's riding?" tiles, with the active profile's initials in every window size. Hovering it SHALL show the full name, and pressing it SHALL open the same screen.
+When 2 or more profiles exist, the app SHALL open on a "Who's riding?" screen listing every profile by name; picking one makes it active and opens Home. With one profile the app SHALL open on Home, except on the first launch, where the first-run tour opens "Who's riding?" whatever the number of profiles. Home SHALL show a square tile in the rider's colour, in the style of the "Who's riding?" tiles, with the active profile's initials in every window size. The tile SHALL be part of Home's checklist card. Hovering it SHALL show the full name, and pressing it SHALL open the profile screen, whose Switch rider button SHALL open "Who's riding?".
 
 #### Scenario: Launch with two profiles
 - **GIVEN** profiles "Anna" and "Ben" exist
@@ -105,7 +105,7 @@ When 2 or more profiles exist, the app SHALL open on a "Who's riding?" screen li
 
 #### Scenario: Switching from Home
 - **GIVEN** Anna is active
-- **WHEN** the user presses the rider tile on Home and picks Ben
+- **WHEN** the user presses the rider tile on Home, then Switch rider, and picks Ben
 - **THEN** Home opens with Ben's initials, FTP reminder state and counts of Ben's rides and workouts
 
 #### Scenario: Initials from the name
@@ -117,6 +117,11 @@ When 2 or more profiles exist, the app SHALL open on a "Who's riding?" screen li
 - **GIVEN** the window is 800×480
 - **WHEN** Home opens
 - **THEN** the tile with the initials is visible and does not overlap the other corner controls
+
+#### Scenario: Rider tile with one profile
+- **GIVEN** only one profile exists
+- **WHEN** the user presses the rider tile on Home
+- **THEN** the profile screen opens on that rider's values
 
 ### Requirement: Adding a profile
 The "Who's riding?" screen SHALL let the user add a profile by entering a name of 1 to 20 characters, trimmed of surrounding spaces, that no other profile uses (ignoring case). Adding SHALL be unavailable once 5 profiles exist. The new profile SHALL become active.

@@ -1150,6 +1150,30 @@ func test_remembered_connect_at_start(t) -> void:
 	service.free()
 
 
+func test_slot_status(t) -> void:
+	t.clean(DIR)
+	var service := TrainerService.new()
+	service.devices_path = DIR + "/devices.json"
+	service.settings_path = DIR + "/settings.json"
+	var now := _clocked(service)
+	var backend := FakeBackend.new()
+	service.attach_backend(backend)
+	service.remembered = {"trainer": {"id": "1", "name": "KICKR"}}
+	t.check(service.slot_status("trainer") == "missing" and service.slot_status("hr") == "missing", "remembered or never used, nothing tried")
+	service.connect_remembered()
+	t.check(service.slot_status("trainer") == "connecting" and service.slot_status("hr") == "missing", "only the remembered slot is connecting")
+	now[0] = TrainerService.SEARCH_SECONDS
+	service._process(0.0)
+	t.check(not service._reconnect.is_empty() and service.slot_status("trainer") == "missing", "the search ended: quiet retries don't count")
+	backend.connected.emit("1", PackedStringArray(["1826"]))
+	t.check(service.slot_status("trainer") == "connected", "a late retry connects")
+	backend.disconnected.emit("1")
+	t.check(service.slot_status("trainer") == "disconnected", "dropped")
+	service.use_simulated()
+	t.check(service.slot_status("trainer") == "connected", "the simulated trainer counts")
+	service.free()
+
+
 func test_calm_reconnection(t) -> void:
 	var service := _service(t)
 	var now := _clocked(service)

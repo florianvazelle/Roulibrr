@@ -135,6 +135,17 @@ func device(kind: String) -> Variant:
 	return get(SLOTS[kind])
 
 
+## A slot's state for Home: "connected", "disconnected" (dropped), "connecting" (a remembered device is tried while a
+## search runs: the quiet retries after it never end, so they don't count) or "missing".
+func slot_status(kind: String) -> String:
+	var current = device(kind)
+	if current != null:
+		return current.state
+	if scanning and _reconnect.values().any(func(r): return r.kind == kind):
+		return "connecting"
+	return "missing"
+
+
 ## What the rider rides on: the trainer, else the power meter.
 func main_device() -> Variant:
 	return trainer if trainer != null else power_meter

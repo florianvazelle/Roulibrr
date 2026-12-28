@@ -5,7 +5,7 @@ extends Node
 signal state_changed
 signal failed(message: String)
 
-var display_name := "KICKR CORE 9720"
+var display_name := "KICKR CORE"
 var controllable := true
 var state := "connected"
 var effort := 0

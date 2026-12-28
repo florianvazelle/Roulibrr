@@ -229,8 +229,12 @@ func set_value(key: String, value: Variant, persist := true) -> String:
 
 ## True when Home should suggest a ramp test: default FTP, fewer than 3 answers, enough rides saved.
 func ftp_nudge_due(saved_rides: int) -> bool:
-	var n := _nudge()
-	return data.ftp_w == DEFAULTS.ftp_w and n.answers < 3 and saved_rides >= n.next_at
+	return ftp_unchecked() and saved_rides >= _nudge().next_at
+
+
+## True while the FTP is the default and the rider hasn't answered the reminder 3 times: 200 W may be their real FTP.
+func ftp_unchecked() -> bool:
+	return data.ftp_w == DEFAULTS.ftp_w and _nudge().answers < 3
 
 
 ## Ramp test or Later: ask again 5 saved rides from now.

@@ -429,6 +429,14 @@ def modal_imp(title, text, buttons, close):
 mb = lambda label, count, href, primary=False: (
     f'<a href="{href}" style="box-sizing: border-box; width: 428px; height: 70px; display: flex; align-items: center; justify-content: center; background: {ACCENT}; color: {BG}; {D}; font-size: 28px; text-transform: uppercase; border-radius: 3px; transform: skewX(-4.6deg) rotate(-1deg)"><span style="transform: skewX(4.6deg)">{label}</span></a>' if primary else
     f'<a href="{href}" style="position: relative; box-sizing: border-box; width: 400px; height: 58px; display: flex; align-items: center; justify-content: center; background: {BRAND_DARK}; color: {TEXT}; {D}; font-size: 28px; text-transform: uppercase; border-radius: 3px; transform: skewX(-4.6deg); text-shadow: 0 2px 0 rgba(5, 10, 20, 0.3)"><span style="transform: skewX(4.6deg)">{label}</span>{"<span style=" + chr(34) + "position: absolute; right: 22px; font-size: 13px; font-weight: 600; font-family: Barlow, sans-serif; transform: skewX(4.6deg)" + chr(34) + ">" + count + "</span>" if count else ""}</a>')
+# The checklist card: a title, the devices (to Devices) and the rider (to Profile)
+check_row = lambda ic, name, extra="": f'<span style="height: 26px; display: flex; align-items: center; gap: 8px; color: {OK}">{icon(ic, 18)}<span style="flex: 1; font-size: 14px; font-weight: 600; color: {TEXT}">{name}</span>{extra}<span style="font-size: 12px; font-weight: 600">Connected</span></span>'
+check_link = lambda href, pad, inner: f'<a href="{href}" style="display: flex; align-items: center; gap: 10px; padding: {pad}; background: rgba(30, 50, 83, 0.7); border-radius: 3px">{inner}<span aria-hidden="true" style="{D}; font-size: 19px">›</span></a>'
+checklist = f'''<div style="position: absolute; right: 24px; top: 24px; box-sizing: border-box; width: 290px; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: rgba(21, 35, 61, 0.92); border-radius: 6px; {SHADOW}">
+<div style="height: 27px; padding: 0 12px; display: flex; align-items: center; gap: 8px; color: {OK}; {D}; font-size: 18px">{icon("check", 18)}READY TO RIDE</div>
+{check_link("SettingsDevices.dc.html", "6px 12px", '<span style="flex: 1; display: flex; flex-direction: column">' + check_row("trainer", "KICKR CORE", icon("gears", 18)) + check_row("heart", "TICKR") + check_row("controller", "Zwift Click") + '</span>')}
+{check_link("SettingsProfile.dc.html", "4px 12px 4px 4px", f'<span style="width: 44px; height: 44px; border-radius: 3px; background: #FFE02A; color: {BG}; display: flex; align-items: center; justify-content: center; {D}; font-size: 24px">F</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">FTP 245 W · 72 kg</span>' + muted("3.4 W/kg") + '</span>')}
+</div>'''
 write("Home.dc.html", page("Home", f'''<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: 'Barlow', sans-serif; color: {TEXT}; background: {BG}">
 <img src="/_blob/{BLOB["home"]}" alt="" style="position: absolute; left: 0; top: 0; width: 1280px; height: 720px; object-fit: cover; opacity: 0.7">
 <div style="position: absolute; left: 0; top: 140px; width: 1280px; display: flex; flex-direction: column; align-items: center; gap: 6px">
@@ -438,10 +446,7 @@ write("Home.dc.html", page("Home", f'''<div style="position: relative; width: 12
 <nav aria-label="Main menu" style="position: absolute; left: 426px; top: 252px; width: 428px; display: flex; flex-direction: column; align-items: center; gap: 10px">
 {mb("Ride", "", "Main.dc.html", True)}{mb("Workouts", "22", "Workouts.dc.html")}{mb("Routes", "4", "Routes.dc.html")}{mb("History", "1", "History.dc.html")}{mb("My rider", "", "#")}
 </nav>
-<div style="position: absolute; right: 24px; top: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
-<a href="SettingsDevices.dc.html" style="height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 6px; border-radius: 22px; background: rgba(14, 23, 41, 0.85); color: {MUTED}; {D}; font-size: 19px">{icon("trainer", 20)}NO TRAINER CONNECTED ›</a>
-<div style="display: flex; gap: 8px; align-items: center">{btn("Profile", "SettingsProfile.dc.html")}{btn("Devices", "SettingsDevices.dc.html")}<a href="Profiles.dc.html" aria-label="Who's riding? Flo" style="width: 44px; height: 44px; border-radius: 3px; background: #FFE02A; color: {BG}; display: flex; align-items: center; justify-content: center; {D}; font-size: 24px">F</a></div>
-</div>
+{checklist}
 <div style="position: absolute; left: 24px; top: 668px; display: flex; align-items: center; gap: 6px"><img src="/_blob/{BLOB["enter"]}" alt="Enter" style="width: 30px; height: 30px">{muted("Select")}</div>
 <div style="position: absolute; right: 24px; top: 652px; display: flex; align-items: center; gap: 12px">{btn("Try the demo", "HomeDemo.dc.html")}{btn("Credits", "Credits.dc.html")}{muted("v0.1.0")}</div>
 </div>'''))

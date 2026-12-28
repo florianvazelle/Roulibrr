@@ -7,14 +7,17 @@ static var _asked := false
 var _menu: VBoxContainer
 var _wordmark: Label
 var _tagline: Label
-var _corner_top: VBoxContainer
 var _corner_bottom: HBoxContainer
 var _hints: HBoxContainer
-var _who: BoxContainer
-var _pill: Button
-var _pill_text := ""
-var _pill_gear: TextureRect  # the cassette marker: virtual shifting is on
-const GEAR_ROOM := 36  # the cassette and the › after the name
+var _nudge: VBoxContainer  # the FTP reminder, or null
+var _card: PanelContainer  # the checklist, top right
+var _card_title: HBoxContainer
+var _devices: Button
+var _rider: Button
+const DevicesScreen := preload("res://scenes/devices_screen.gd")
+const STATUS_TEXT := {"connected": "Connected", "connecting": "Connecting...", "disconnected": "Disconnected", "missing": "Not connected"}
+## Below this width the card would touch a centred menu, so the menu moves left.
+const CENTRED_WIDTH := 1060
 
 
 func _ready() -> void:
@@ -66,21 +69,7 @@ func _ready() -> void:
 	UI.menu_button(_menu, "Routes", UI.go.bind(get_tree(), "routes_screen"), false, str(RouteLibrary.list().size()))
 	UI.menu_button(_menu, "History", UI.go.bind(get_tree(), "history_screen"), false, str(saved))
 	UI.menu_button(_menu, "My rider", UI.go.bind(get_tree(), "my_rider"))
-	_corner_top = VBoxContainer.new()  # the device pill, then who is riding
-	_corner_top.add_theme_constant_override("separation", 8)
-	add_child(_corner_top)
-	_device_row(_corner_top)
-	var who := BoxContainer.new()  # a row, or a column in small windows (see _fit)
-	who.alignment = BoxContainer.ALIGNMENT_END
-	who.add_theme_constant_override("separation", 8)
-	who.size_flags_horizontal = SIZE_SHRINK_END
-	_corner_top.add_child(who)
-	_who = who
-	UI.button(who, "Profile", UI.go.bind(get_tree(), "profile_screen"))
-	UI.button(who, "Devices", UI.go.bind(get_tree(), "devices_screen"))
-	var index := Profile.profiles.map(func(p): return p.id).find(Profile.active_id)
-	UI.avatar(who, Profile.active_name(), UI.go.bind(get_tree(), "profile_picker"),
-		UI.RIDER_COLOURS[Profile.colour_of(index) % UI.RIDER_COLOURS.size()])
+	_checklist()
 	_corner_bottom = UI.row(self, 12)
 	UI.button(_corner_bottom, "Try the demo", _demo_card)
 	UI.button(_corner_bottom, "Credits", UI.go.bind(get_tree(), "credits"))
@@ -92,6 +81,7 @@ func _ready() -> void:
 	UI.label(_hints, "Select", "MutedLabel").size_flags_vertical = SIZE_SHRINK_CENTER
 	_hints.visible = not DisplayServer.is_touchscreen_available()
 	resized.connect(_fit)
+	_menu.minimum_size_changed.connect(_centre_menu)
 	_fit()
 	if Graphics.install_hint_due():
 		_install_hint()
@@ -104,32 +94,44 @@ func _ready() -> void:
 		_ftp_step(saved)
 
 
-## Large windows: the menu in the centre, the device pill and rider top right, demo and credits bottom right,
-## key hints bottom left. Small windows: the menu moves left and shrinks so the corners keep their room.
+## Large windows: the menu in the centre, the checklist top right, demo and credits bottom right, key hints bottom
+## left. Medium windows: the menu moves left. Small windows: it also shrinks, so the corners keep their room.
 func _fit() -> void:
 	var compact := UI.is_compact(size)
 	var gutter := 16.0 if compact else 24.0
 	_wordmark.add_theme_font_size_override("font_size", 40 if compact else 76)
+	_wordmark.visible = not (compact and _nudge)  # the reminder needs its room
 	_tagline.visible = not compact
 	_menu.add_theme_constant_override("separation", 6 if compact else 10)
 	for b in _menu.get_children():
 		if b is Button:
 			b.custom_minimum_size.y = UI.MIN_TOUCH if compact else 58.0
 			b.add_theme_font_size_override("font_size", 22 if compact else 28)
-	_who.vertical = compact
-	_pill.text = ("" if _pill_gear else "›") if compact else _pill_text  # the icon, green or grey, still says whether a trainer is on
+	if _nudge:
+		_nudge.get_child(0).add_theme_font_size_override("font_size", 13 if compact else 16)
+		for b in _nudge.get_child(1).get_children():
+			b.theme_type_variation = "HudButton" if compact else ""
+			b.custom_minimum_size.x = 0.0 if compact else UI.MIN_TOUCH * 2.0
+			b.add_theme_font_size_override("font_size", 14 if compact else 19)
 	var width := 240.0 if compact else 400.0
-	if compact:
+	var beside := size.x < CENTRED_WIDTH
+	if beside:
 		_menu.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT, PRESET_MODE_MINSIZE, gutter)
 	else:
 		_menu.set_anchors_and_offsets_preset(PRESET_CENTER, PRESET_MODE_MINSIZE)
 	_menu.custom_minimum_size.x = width
-	_menu.reset_size()
-	_menu.position = Vector2(gutter + 4.0 if compact else (size.x - width) / 2.0, (size.y - _menu.get_combined_minimum_size().y) / 2.0)
-	_corner_top.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, gutter)
+	_menu.position.x = gutter + 4.0 if beside else (size.x - width) / 2.0
+	_centre_menu()
+	_fill_card()
 	_corner_bottom.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT, PRESET_MODE_MINSIZE, gutter)
 	_hints.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT, PRESET_MODE_MINSIZE, gutter)
 	_hints.visible = not compact and not DisplayServer.is_touchscreen_available()
+
+
+## Again when the menu's height changes: a reminder that wraps knows its own only once laid out.
+func _centre_menu() -> void:
+	_menu.reset_size()
+	_menu.position.y = (size.y - _menu.get_combined_minimum_size().y) / 2.0
 
 
 ## "Your FTP is still the default" with Ramp test and Later; either answer hides it for 5 more rides.
@@ -139,15 +141,20 @@ func _ftp_nudge(parent: Control, saved: int) -> void:
 	edge.border_color = UI.C.accent  # a yellow edge: it points at a choice, but isn't the screen's main action
 	edge.border_width_left = 4
 	card.get_parent().add_theme_stylebox_override("panel", edge)
-	UI.label(card, "Your FTP is still the default")
-	var buttons := UI.row(card, 8)
+	_nudge = card
+	UI.label(card, "Your FTP is still the default").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var buttons := HFlowContainer.new()  # wraps, so long languages don't widen the small menu under the checklist
+	buttons.add_theme_constant_override("h_separation", 4)
+	card.add_child(buttons)
 	UI.button(buttons, "Ramp test (20 min)", func():
 		Profile.ftp_nudge_answered(saved)
 		WorkoutLibrary.select_template("ramp-test")
 		UI.go(get_tree(), "free_ride"))
 	UI.button(buttons, "Later", func():
 		Profile.ftp_nudge_answered(saved)
-		UI.fade_visible(card.get_parent(), false))
+		UI.fade_visible(card.get_parent(), false)
+		_nudge = null
+		_fit())  # also the checklist: the third answer settles the FTP
 
 
 ## The tour's last step: the ramp test or Later. It ends the tour, and counts as an answer to the FTP card.
@@ -195,47 +202,148 @@ func _demo_card() -> void:
 	m.add_button("Start demo", "primary", func(): Demo.start(get_tree(), choice[0]))
 
 
-## A pill: "KICKR CORE, heart rate ›" in green when connected, otherwise a nudge to the devices screen.
-## With virtual shifting on, a cassette icon sits before the ›, in small windows too.
-func _device_row(parent: Control) -> void:
-	var names := []
-	for device in [Trainer.trainer, Trainer.power_meter, Trainer.heart_rate]:
-		if device and device.state == "connected":
-			names.append(tr(device.display_name))
-	var shifting := names.size() > 0 and Trainer.virtual_shifting and Trainer.controllable()
-	var text := "%s  ›" % ", ".join(names) if names else tr("No trainer connected") + "  ›"
-	var button := UI.button(parent, text.trim_suffix("  ›") if shifting else text, UI.go.bind(get_tree(), "devices_screen"))
-	_pill = button
-	_pill_text = button.text
-	button.tooltip_text = text + ("\n" + tr("Virtual shifting") if shifting else "")
-	button.size_flags_horizontal = SIZE_SHRINK_END
-	button.icon = load("res://assets/ui/icons/trainer.svg")
-	button.expand_icon = false
-	var tint: Color = UI.C.ok if names else UI.C.muted
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, tint)
-		button.add_theme_color_override(state.replace("font", "icon"), tint)
-	button.add_theme_constant_override("icon_max_width", 20)
-	for state in ["normal", "hover", "pressed"]:
-		var box := UI.box(Color(UI.C.panel, 0.85), UI.NONE, 22)
-		if shifting:
-			box.content_margin_right += GEAR_ROOM  # the text's › moves left of the cassette
-		button.add_theme_stylebox_override(state, box)
-	_pill_gear = null
-	if shifting:  # the cassette, then the ›, in the room kept at the right
-		var tail := HBoxContainer.new()
-		tail.add_theme_constant_override("separation", 6)
-		tail.mouse_filter = MOUSE_FILTER_IGNORE
-		button.add_child(tail)
-		_pill_gear = UI.icon(tail, "gears", tint, 18)
-		var chevron := Label.new()
-		chevron.text = "›"
-		chevron.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-		chevron.add_theme_font_override("font", button.get_theme_font("font"))
-		chevron.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
-		chevron.add_theme_color_override("font_color", tint)
-		tail.add_child(chevron)
-		tail.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT, PRESET_MODE_MINSIZE, 14)
+## The checklist card: a title that says ready or how many things to check, the devices (to Devices) and the rider (to
+## Profile). The buttons stay and only their content is rebuilt, so a device connecting never moves the focus.
+func _checklist() -> void:
+	_card = PanelContainer.new()
+	var back := UI.box(Color(UI.C.panel, 0.92), UI.NONE, UI.RADIUS, 6, 0.0, true)
+	back.set_content_margin_all(6)
+	_card.add_theme_stylebox_override("panel", back)
+	_card.grow_horizontal = GROW_DIRECTION_BEGIN  # it widens leftwards, away from the window edge
+	add_child(_card)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	_card.add_child(list)
+	_card_title = UI.row(list, 8)
+	_devices = _card_button(list, "devices_screen")
+	_rider = _card_button(list, "profile_screen")
+	Trainer.devices_changed.connect(_refresh_card)
+	Trainer.found_changed.connect(_refresh_card)  # also says when a search ends
+
+
+func _card_button(parent: Control, scene: String) -> Button:
+	var node := Button.new()
+	node.theme_type_variation = "ListRow"
+	node.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED  # device and rider names
+	node.focus_mode = FOCUS_NONE
+	node.pressed.connect(func(): UI.go(get_tree(), scene))
+	UI._feedback(node)
+	parent.add_child(node)
+	UI._menu_focus(node)
+	return node
+
+
+## Once per frame: a search reports every device nearby.
+func _refresh_card() -> void:
+	if not get_tree().process_frame.is_connected(_fill_card):
+		get_tree().process_frame.connect(_fill_card, CONNECT_ONE_SHOT)
+
+
+func _fill_card() -> void:
+	for holder in [_card_title, _devices, _rider]:
+		for child in holder.get_children():
+			child.free()
+	var main := [Trainer.slot_status("trainer"), Trainer.slot_status("power")]
+	var no_power: bool = "connected" not in main and "connecting" not in main
+	var todo := int(no_power) + int(Profile.ftp_unchecked())
+	var ready := todo == 0 and "connected" in main
+	var title := "Ready to ride" if ready else "Connecting..."
+	if todo > 0:
+		title = tr("1 thing to check") if todo == 1 else tr("%d things to check") % todo
+	var tint: Color = UI.C.ok if ready else UI.C.warn if todo > 0 else UI.C.muted
+	_card_title.add_spacer(false).custom_minimum_size.x = 4  # in line with the rows below
+	_card_title.get_child(0).size_flags_horizontal = SIZE_FILL
+	if ready or todo > 0:
+		UI.icon(_card_title, "check" if ready else "alert", tint, 18)
+	var heading := UI.section(_card_title, title)
+	heading.add_theme_color_override("font_color", tint)
+	heading.add_theme_font_size_override("font_size", 18)
+	_fill_devices(no_power)
+	_fill_rider()
+	_card.custom_minimum_size.x = 290.0
+	_card.reset_size()
+	_card.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 16 if UI.is_compact(size) else 24)
+
+
+## A row for each device in use or used before; "Trainer, Not connected" when there is nothing to ride on yet.
+func _fill_devices(no_power: bool) -> void:
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 0)
+	var kinds := DevicesScreen.SLOTS.map(func(slot): return slot[0]).filter(func(kind):
+		return Trainer.device(kind) != null or Trainer.remembered.has(kind))
+	if "trainer" not in kinds and "power" not in kinds:
+		kinds.push_front("trainer")
+	_devices.add_child(rows)
+	var spoken := PackedStringArray()
+	for kind in kinds:
+		var device = Trainer.device(kind)
+		var status := Trainer.slot_status(kind)
+		var words := tr(STATUS_TEXT[status])
+		var device_name := tr(device.display_name if device else Trainer.remembered.get(kind, {}).get("name", "Trainer"))
+		var tint: Color = UI.C.ok if status == "connected" else UI.C.warn if no_power and kind in ["trainer", "power"] else UI.C.muted
+		var line := UI.row(rows, 8)
+		line.custom_minimum_size.y = 26
+		UI.icon(line, DevicesScreen.KIND_ICON[kind], tint, 18)
+		var name_label := _card_label(line, device_name, 14)
+		name_label.size_flags_horizontal = SIZE_EXPAND_FILL
+		name_label.clip_text = true
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var said := "%s: %s" % [device_name, words]
+		if kind == "trainer" and status == "connected" and Trainer.virtual_shifting and Trainer.controllable():
+			UI.icon(line, "gears", tint, 18).name = "Gears"
+			said += ", " + tr("Virtual shifting")
+		_card_label(line, words, 12, tint)
+		spoken.append(said)
+	_fit_button(_devices, rows, 12.0)
+	_devices.tooltip_text = "\n".join(spoken)
+	_devices.accessibility_name = "%s. %s" % [tr("Devices"), ". ".join(spoken)]
+
+
+## The rider's tile, FTP and weight, then W/kg or that the FTP is still the default.
+func _fill_rider() -> void:
+	var line := UI.row(_rider, 10)
+	var index := Profile.profiles.map(func(p): return p.id).find(Profile.active_id)
+	var tile := UI.avatar(line, Profile.active_name(), func(): pass, UI.RIDER_COLOURS[Profile.colour_of(index) % UI.RIDER_COLOURS.size()])
+	tile.mouse_filter = MOUSE_FILTER_IGNORE  # the button around it takes the press
+	tile.focus_mode = FOCUS_NONE
+	tile.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(words)
+	var weight: float = Profile.data.weight_kg
+	var values := "%s W · %.0f %s" % [tr("FTP %d") % Profile.data.ftp_w, Profile.weight_to_display(weight), Profile.weight_unit()]
+	var unchecked := Profile.ftp_unchecked()
+	var detail := tr("Still the default") if unchecked else "%.1f W/kg" % (Profile.data.ftp_w / weight)
+	_card_label(words, values, 14)
+	_card_label(words, detail, 12, UI.C.warn if unchecked else UI.C.muted)
+	_fit_button(_rider, line, 8.0, 4.0)
+	_rider.tooltip_text = Profile.active_name()
+	_rider.accessibility_name = "%s, %s. %s, %s" % [tr("Profile"), Profile.active_name(), values, detail]
+
+
+func _card_label(parent: Control, text: String, font_size: int, tint: Color = UI.C.text) -> Label:
+	var node := UI.label(parent, "")
+	node.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED  # translated already, or a name
+	node.text = text
+	node.add_theme_font_override("font", UI.font(UI.TEXT_BOLD_FONT))
+	node.add_theme_font_size_override("font_size", font_size)
+	node.add_theme_color_override("font_color", tint)
+	node.size_flags_vertical = SIZE_SHRINK_CENTER
+	return node
+
+
+## A Button doesn't grow with its children, so it takes its content's height; › sits at its right end.
+func _fit_button(button: Button, content: Control, margin_y: float, left := 12.0) -> void:
+	content.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	content.offset_left = left
+	content.offset_right = -30
+	content.offset_top = margin_y / 2.0
+	content.offset_bottom = -margin_y / 2.0
+	content.mouse_filter = MOUSE_FILTER_IGNORE
+	button.custom_minimum_size.y = maxf(UI.MIN_TOUCH, content.get_combined_minimum_size().y + margin_y)
+	var chevron := _card_label(button, "›", 19)
+	chevron.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT, PRESET_MODE_MINSIZE, 12)
 
 
 func _offer_recovery() -> void:

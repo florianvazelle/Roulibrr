@@ -118,7 +118,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 <td width="50%"><img src="docs/screenshots/devices.jpg" alt="Devices: trainer, power meter, speed and cadence, heart rate and controller tiles with Reconnect, and the Scan switch" /><br/><sub><b>Devices</b></sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/route-editor.jpg" alt="Route editor: a 104 km route drawn on the map pack's roads from Orléans towards Paris, with its distance, climbing and elevation profile" /><br/><sub><b>Route editor</b></sub></td>
+<td width="50%"><img src="docs/screenshots/route-editor.jpg" alt="Route editor: a 120 km route drawn on the map pack's roads from Annecy to Grenoble, with its distance, climbing and elevation profile" /><br/><sub><b>Route editor</b></sub></td>
 <td width="50%"><img src="docs/screenshots/profile.jpg" alt="Profile: the rider's name, weights, FTP, units and language" /><br/><sub><b>Profile</b></sub></td>
 </tr>
 </table>

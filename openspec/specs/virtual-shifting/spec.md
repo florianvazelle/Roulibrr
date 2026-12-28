@@ -113,19 +113,19 @@ Virtual gears SHALL be in use whenever the Virtual shifting switch is on, a cont
 - **THEN** no gear is shown and the trainer receives the scaled road grade as a simulation command
 
 ### Requirement: Virtual shifting on the home screen
-While the Virtual shifting switch is on and a controllable trainer is connected, the home screen's device pill SHALL show a cassette icon before its ›, in small and large windows alike, with "Virtual shifting" in its tooltip. With the switch off, no controllable trainer, or a power-only source, the pill SHALL NOT show it.
+While the Virtual shifting switch is on and a controllable trainer is connected, the trainer's row in the home screen's checklist card SHALL show a cassette icon, in small and large windows alike, with "Virtual shifting" in the devices button's tooltip. With the switch off, no controllable trainer, or a power-only source, the card SHALL NOT show it.
 
 #### Scenario: Trainer connected
 - **WHEN** an FTMS trainer is connected and the switch is on
-- **THEN** the home screen's device pill shows the cassette icon, in an 800×480 window too
+- **THEN** the trainer's row on the home screen shows the cassette icon, in an 800×480 window too
 
 #### Scenario: Power meter only
 - **WHEN** only a power meter is connected
-- **THEN** the device pill shows no cassette icon
+- **THEN** the card shows no cassette icon
 
 #### Scenario: Switch off
 - **WHEN** the rider turns the switch off on the Devices screen and returns home
-- **THEN** the device pill no longer shows the cassette icon
+- **THEN** the card no longer shows the cassette icon
 
 ### Requirement: Real gear setting
 While the Virtual shifting switch is shown and on, the devices screen SHALL let the rider set the real gear the bike stays in on the trainer: chainring teeth (20–60, default 50) and cog teeth (9–40, default 17), stored per profile. Changing either SHALL move the current gear to the starting gear for the new real gear.

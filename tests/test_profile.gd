@@ -94,6 +94,7 @@ func test_profile_without_language(t) -> void:
 func test_ftp_nudge(t) -> void:
 	var p := _fresh(t)
 	p.nudge_path = DIR + "/ftp_nudge.json"
+	t.check(p.ftp_unchecked(), "the default FTP needs checking, from the first ride")
 	t.check(not p.ftp_nudge_due(1) and p.ftp_nudge_due(2), "due from 2 rides with the default FTP")
 	p.ftp_nudge_answered(2)
 	t.check(not p.ftp_nudge_due(6) and p.ftp_nudge_due(7), "Later at 2: not at 6, again at 7")
@@ -103,9 +104,11 @@ func test_ftp_nudge(t) -> void:
 	p.ftp_nudge_answered(7)
 	p.ftp_nudge_answered(12)
 	t.check(not p.ftp_nudge_due(100), "never after 3 answers")
+	t.check(not p.ftp_unchecked(), "3 answers settle the default FTP")
 	t.clean(DIR)
 	p.set_value("ftp_w", 250)
 	t.check(not p.ftp_nudge_due(2), "never with FTP 250 W")
+	t.check(not p.ftp_unchecked(), "a set FTP needs no check")
 	p.free()
 
 

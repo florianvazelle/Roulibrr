@@ -20,7 +20,6 @@ func _initialize() -> void:
 	await _recovery_modal()
 	await _ride_modes()
 	await _free_ride_erg()
-	await _home_pill()
 	await _workout_editor_keys()
 	await _route_editor_keys()
 	await _screens_fit()
@@ -29,6 +28,7 @@ func _initialize() -> void:
 	await _bluetooth_log()
 	await _calibrate_button()
 	await _power_meter_alone()  # late: its notifications would take an Esc from the checks above
+	await _home_card()  # late for the same reason
 	await _rider_button()  # last: it changes scene
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
@@ -310,22 +310,22 @@ func _write_unfinished(recorder: RideRecorder) -> void:
 	file.close()
 
 
-## Home's rider tile shows the rider's initials and opens "Who's riding?".
+## Home's rider tile shows the rider's initials, and the button around it opens Profile.
 func _rider_button() -> void:
 	var menu := await _open_menu()
 	var profile := root.get_node("Profile")
 	var avatar: Button = menu.find_children("*", "Button", true, false).filter(
 			func(b): return b.theme_type_variation == "Avatar").front()
 	check(avatar != null and avatar.text == UI.initials(profile.active_name()), "the tile shows the initials")
-	check(avatar.tooltip_text == profile.active_name(), "hovering it shows the full name")
+	check(menu._rider.tooltip_text == profile.active_name(), "hovering it shows the full name")
 	check(is_equal_approx(avatar.size.x, avatar.size.y), "it is square: %s" % avatar.size)
 	var holder := Control.new()
 	menu.add_child(holder)
 	var small := UI.rider_tile(holder, "F", UI.RIDER_COLOURS[0], "", "", func(): pass, 52)
 	check(small.get_combined_minimum_size() == Vector2(52, 52), "Profile's tile is square: %s" % small.get_combined_minimum_size())
-	avatar.pressed.emit()
+	menu._rider.pressed.emit()
 	await create_timer(1.0).timeout
-	check(current_scene != null and current_scene.name == "ProfilePicker", "pressing it opens Who's riding?")
+	check(current_scene != null and current_scene.name == "ProfileScreen", "pressing it opens Profile")
 	menu.free()
 
 
@@ -711,7 +711,7 @@ func _power_meter_alone() -> void:
 	backend.device_found.emit("2", "Assioma Clothilde")
 	backend.connected.emit("2", PackedStringArray(["1818"]))
 	var menu := await _open_menu()
-	check(menu._pill_text.contains("ASSIOMA"), "the pill names the power meter: %s" % menu._pill_text)
+	check("Assioma Clothilde" in _card_texts(menu._devices), "Home names the power meter: %s" % [_card_texts(menu._devices)])
 	menu.free()
 	backend.notified.emit("2", "2a63", PackedByteArray([0, 0, 200, 0]))
 	var hud := await _open_hud()
@@ -772,15 +772,119 @@ func _power_meter_alone() -> void:
 		DirAccess.remove_absolute(DIR + "/" + file)
 
 
-## Home's device pill says when virtual shifting is on, and nothing without a controllable trainer.
-func _home_pill() -> void:
-	var trainer: TrainerService = root.get_node("Trainer")
-	trainer.use_simulated()
-	var menu := await _open_menu()
-	check(menu._pill_gear != null and menu._pill_gear.is_visible_in_tree(), "the pill shows the virtual shifting cassette")
-	menu.free()
-	trainer.disconnect_kind("trainer")
-	menu = await _open_menu()
-	check(menu._pill_gear == null, "no trainer, no cassette")
-	menu.free()
+func _card_texts(node: Node) -> Array:
+	return node.find_children("*", "Label", true, false).map(func(l): return l.text)
 
+
+## Home's checklist: its title and rows for each state, live updates that keep the focus, and its fit in every layout.
+func _home_card() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var profile := root.get_node("Profile")
+	var kept := [trainer.backend, trainer.devices_path, trainer.remembered, profile.data, profile.nudge_path]
+	var locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var backend := FakeBackend.new()
+	trainer.devices_path = DIR + "/devices.json"  # never the rider's own devices or answers
+	profile.nudge_path = DIR + "/ftp_nudge.json"
+	for kind in TrainerService.SLOTS:
+		trainer.disconnect_kind(kind)
+	trainer.remembered = {}
+	trainer.attach_backend(backend)
+	profile.data = profile.data.duplicate()  # in memory only
+	profile.data.merge({"ftp_w": 200, "weight_kg": 72.0, "units": "metric"}, true)
+	var menu := await _open_menu()
+	check(_card_texts(menu._card_title) == ["2 things to check"], "a new rider: %s" % [_card_texts(menu._card_title)])
+	check("Trainer" in _card_texts(menu._devices) and "Not connected" in _card_texts(menu._devices), "no trainer: %s" % [_card_texts(menu._devices)])
+	check("Still the default" in _card_texts(menu._rider), "the default FTP is named")
+	for i in 3:
+		profile.ftp_nudge_answered(0)
+	menu._fill_card()
+	check(_card_texts(menu._card_title) == ["1 thing to check"] and "2.8 W/kg" in _card_texts(menu._rider), "3 answers settle the default FTP")
+	profile.data.ftp_w = 245
+	trainer.remembered = {"trainer": {"id": "1", "name": "KICKR"}, "hr": {"id": "2", "name": "TICKR"}}
+	trainer.connect_remembered()
+	menu._devices.grab_focus()
+	await process_frame
+	await process_frame
+	check(_card_texts(menu._card_title) == ["Connecting..."], "the trainer is tried: %s" % [_card_texts(menu._card_title)])
+	check("FTP 245 W · 72 kg" in _card_texts(menu._rider) and "3.4 W/kg" in _card_texts(menu._rider), "the rider's values: %s" % [_card_texts(menu._rider)])
+	backend.connected.emit("1", PackedStringArray(["1826"]))
+	await process_frame
+	await process_frame
+	check(_card_texts(menu._card_title) == ["Ready to ride"], "ready without the strap: %s" % [_card_texts(menu._card_title)])
+	check(_card_texts(menu._devices).slice(0, 4) == ["KICKR", "Connected", "TICKR", "Connecting..."], "the rows: %s" % [_card_texts(menu._devices)])
+	check(menu._devices.has_focus(), "the update keeps the focus")
+	check("KICKR: Connected" in menu._devices.accessibility_name, "a screen reader hears it: %s" % menu._devices.accessibility_name)
+	trainer.stop_search()
+	backend.disconnected.emit("1")
+	await process_frame
+	await process_frame
+	check(_card_texts(menu._card_title) == ["1 thing to check"] and "Disconnected" in _card_texts(menu._devices), "a dropped trainer counts")
+	trainer.disconnect_kind("trainer")
+	trainer.scan("any")
+	backend.device_found.emit("3", "Assioma")
+	backend.connected.emit("3", PackedStringArray(["1818"]))
+	await process_frame
+	await process_frame
+	check(_card_texts(menu._card_title) == ["Ready to ride"], "a power meter alone is enough: %s" % [_card_texts(menu._card_title)])
+	check(menu.find_child("Gears", true, false) == null, "no cassette for a power meter")
+	trainer.disconnect_kind("power")
+	trainer.use_simulated()
+	await process_frame
+	await process_frame
+	check(menu.find_child("Gears", true, false) != null, "the trainer's row shows the virtual shifting cassette")
+	trainer.virtual_shifting = false
+	menu._fill_card()
+	check(menu.find_child("Gears", true, false) == null, "no cassette with virtual shifting off")
+	trainer.virtual_shifting = true
+	trainer.disconnect_kind("trainer")
+	trainer._reconnect.clear()  # the strap was never found; later checks use its id
+	menu.free()
+	var one := {"trainer": {"id": "1", "name": "KICKR CORE 9720"}}
+	var five := {}
+	for kind in TrainerService.SLOTS:
+		five[kind] = {"id": kind, "name": "A very long Bluetooth device name 12345"}
+	for size: Vector2i in [Vector2i(593, 356), Vector2i(900, 560), Vector2i(960, 600), Vector2i(1059, 700), Vector2i(1060, 700), Vector2i(1280, 720)]:
+		for language in ["en", "fr"]:
+			TranslationServer.set_locale(language)
+			for devices in [one, five]:
+				trainer.remembered = devices
+				await _card_fits(size, "%s, %s, %d device(s)" % [size, language, devices.size()])
+		for language in TranslationServer.get_loaded_locales():
+			TranslationServer.set_locale(language)
+			await _card_fits(size, "%s, %s, FTP reminder" % [size, language], true)
+	TranslationServer.set_locale(locale)
+	trainer.backend = kept[0]
+	trainer.devices_path = kept[1]
+	trainer.remembered = kept[2]
+	profile.data = kept[3]
+	profile.nudge_path = kept[4]
+	backend.free()
+	for file in DirAccess.get_files_at(DIR):
+		DirAccess.remove_absolute(DIR + "/" + file)
+
+
+## The card is in the window and clear of every button, the wordmark and the tagline. The bottom buttons over the small
+## French menu are an older problem, so only the card is looked at.
+func _card_fits(size: Vector2i, what: String, reminder := false) -> void:
+	var viewport := SubViewport.new()
+	viewport.size = size
+	root.add_child(viewport)
+	load("res://scenes/main_menu.gd").set("_asked", true)
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	viewport.add_child(menu)
+	if reminder:
+		menu._ftp_nudge(menu._menu, 2)
+		menu._fit()
+	for i in 5:
+		await process_frame
+	var card: Rect2 = menu._card.get_global_rect()
+	check(Rect2(Vector2.ZERO, size).encloses(card), "the card is in the window at %s: %s" % [what, card])
+	for other in menu._menu.get_children() + menu._corner_bottom.get_children():
+		check(not other.is_visible_in_tree() or not card.intersects(other.get_global_rect()), "the card clears %s at %s" % [other.get("text"), what])
+	for b in [menu._devices, menu._rider]:
+		check(b.size.y >= UI.MIN_TOUCH and card.encloses(b.get_global_rect()), "its buttons fit at %s: %s" % [what, b.get_global_rect()])
+		for part in b.find_children("*", "Label", true, false):
+			check(b.get_global_rect().grow(0.5).encloses(part.get_global_rect()), "'%s' stays in its button at %s" % [part.text, what])
+	viewport.free()
