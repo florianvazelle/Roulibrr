@@ -146,6 +146,7 @@ func _ready() -> void:
 	if Demo.active and Trainer.trainer is SimulatedTrainer:  # pedals on its own, so the ride starts by itself
 		Demo.start_rider(Trainer, Profile.data.ftp_w)
 	Audio.play_music("ride")
+	add_child(UI.FocusReveal.new(), false, INTERNAL_MODE_BACK)  # its modals switch between mouse and keys as the menus do
 	UI.apply_to(get_tree())
 	theme = UI.theme()  # in a free ride this HUD sits in a CanvasLayer, which the window theme doesn't reach
 	var page := VBoxContainer.new()

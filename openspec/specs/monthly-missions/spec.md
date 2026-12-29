@@ -34,11 +34,18 @@ The amounts SHALL be fixed per goal and the same for every rider.
 - **THEN** stage 1 is done after the third ride
 
 ### Requirement: Catch-up week
-From day 22 to the end of the month, Home and the Progress tab SHALL say it is the catch-up week, so a rider can still finish stages they missed. No stage SHALL open or close during the catch-up week.
+From day 22 to the end of the month, the Progress tab SHALL say it is the catch-up week, so a rider can still finish stages they missed. No stage SHALL open or close during the catch-up week.
 
 #### Scenario: Late start
 - **WHEN** a rider does nothing until 23 March, then finishes all three stages by 31 March
 - **THEN** the March mission is complete
+
+### Requirement: Monthly medal
+Finishing all three stages of a month SHALL earn a medal with that month and year on it, kept for every month completed, the same month of another year included.
+
+#### Scenario: Same month twice
+- **WHEN** the rider completes the March 2027 and March 2028 missions
+- **THEN** the Progress tab shows one medal for each
 
 ### Requirement: Monthly jersey
 Finishing all three stages of a month SHALL unlock that month's jersey colour, one of 12 colours, one per calendar month. It SHALL be named after the month and year it was first earned. A month not finished by its end SHALL stay unfinished: there SHALL be no way to complete it afterwards.

@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await _modal_keeps_the_keys()
 	await _arrows_and_enter()
 	await _click_keeps_no_focus_look()
+	await _one_lit_button()
 	await _recovery_modal()
 	await _report_progress()
 	await _ride_modes()
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	await _bluetooth_log()
 	await _calibrate_button()
 	await _power_meter_alone()  # late: its notifications would take an Esc from the checks above
+	await _title_motion()
 	await _home_card()  # late for the same reason
 	await _controller_holds()  # late: it changes scene too
 	await _open_buttons_menus()  # late: it changes scene too
@@ -229,6 +231,40 @@ func _click_keeps_no_focus_look() -> void:
 	view.free()
 
 
+## Mouse and keys take turns: only one button is ever lit, none when the mouse is over nothing, and the next key
+## shows the last focused button again instead of moving on.
+func _one_lit_button() -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(1280, 720)
+	root.add_child(view)
+	var screen := Control.new()
+	screen.size = Vector2(1280, 720)
+	view.add_child(screen)
+	UI.pointing = false
+	var rows := UI.scroll(UI.screen(screen, "Check"))
+	for name in ["Workouts", "Routes", "History"]:
+		UI.menu_button(rows, name, func(): pass)
+	await create_timer(0.6).timeout
+	var last: Control = rows.get_child(2)
+	var over := InputEventMouseMotion.new()
+	over.position = last.get_global_rect().get_center()
+	var away := InputEventMouseMotion.new()
+	away.position = Vector2(4, 4)
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	for step in [[null, [0], "opening"], [over, [2], "hovering"], [away, [], "the mouse over nothing"],
+			[down, [0], "a key after the mouse"], [over, [2], "hovering again"], [down, [0], "a key with the mouse on a button"],
+			[down, [1], "the next key"]]:
+		if step[0]:
+			view.push_input(step[0])
+		await create_timer(0.4).timeout
+		var lit := range(3).filter(func(i): return rows.get_child(i).scale != Vector2.ONE)
+		var glowing := range(3).filter(func(i): return rows.get_child(i).self_modulate != Color.WHITE)
+		check(lit == step[1] and glowing == step[1], "%s lights %s, got %s and %s" % [step[2], step[1], lit, glowing])
+	view.free()
+
+
 ## The route editor on the test pack: the wheel zooms around the pointer, Enter takes the map, Enter adds points,
 ## arrows pan between them, Esc gives the arrows back.
 func _route_editor_keys() -> void:
@@ -392,6 +428,39 @@ func _rider_button() -> void:
 	await create_timer(1.0).timeout
 	check(current_scene != null and current_scene.name == "ProfileScreen", "pressing it opens Profile")
 	menu.free()
+
+
+## The title rolls in once per launch, BRR shivers while the mouse is over it, and reduce motion keeps it in place.
+func _title_motion() -> void:
+	var script: GDScript = load("res://scenes/main_menu.gd")
+	var profile := root.get_node("Profile")
+	var still := func(menu: Control) -> bool:
+		return menu._wordmark.get_children().all(func(l): return is_zero_approx(l.offset_transform_position.x) and is_zero_approx(l.offset_transform_rotation))
+	script.set("_rolled", false)
+	var menu := await _open_menu()
+	check(menu._wordmark.get_child(0).offset_transform_position.x < -100.0, "the title starts off the left edge")
+	await create_timer(3.0).timeout
+	check(still.call(menu) and menu._tagline.modulate.a == 1.0 and not menu.is_processing(), "the title settles and stops")
+	menu._wordmark.mouse_entered.emit()
+	await create_timer(0.5).timeout
+	check(menu._cold == 1.0 and menu.is_processing() and not still.call(menu), "BRR keeps shivering under the mouse")
+	check(is_zero_approx(menu._wordmark.get_child(4).offset_transform_position.x), "ROULI stays still")
+	menu._wordmark.mouse_exited.emit()
+	await create_timer(0.5).timeout
+	check(still.call(menu) and not menu.is_processing(), "and stops when the mouse leaves")
+	menu.free()
+	menu = await _open_menu()
+	check(still.call(menu) and menu._tagline.modulate.a == 1.0, "back on Home, the title is in place")
+	menu.free()
+	script.set("_rolled", false)
+	profile.data.reduce_motion = true
+	menu = await _open_menu()
+	check(still.call(menu) and menu._tagline.modulate.a == 1.0, "reduce motion: the title is in place at once")
+	menu._wordmark.mouse_entered.emit()
+	await create_timer(0.5).timeout
+	check(still.call(menu) and menu._wordmark.get_child(7).self_modulate != Color.WHITE, "reduce motion: BRR turns blue without shaking")
+	menu.free()
+	profile.data.reduce_motion = false
 
 
 func _open_menu() -> Control:

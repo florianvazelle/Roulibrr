@@ -6,7 +6,7 @@ Rewards finishing routes and reaching cycling milestones with badges and achieve
 ## Requirements
 
 ### Requirement: Route badges
-A counted ride that reaches the end of a route in one ride (within 50 m of its length) SHALL earn that route's badge. There SHALL be a badge for each bundled route and for each imported GPX route. A badge SHALL stay earned under the route's name even if the imported route is later deleted.
+A counted ride that reaches the end of a route in one ride (within 50 m of its length) SHALL earn that route's badge. There SHALL be a badge for each bundled route and for each imported GPX route. The badge SHALL be a medal with the route's simplified shape on it. A badge SHALL stay earned under the route's name even if the imported route is later deleted, with a ribbon icon in place of the shape.
 
 #### Scenario: Finishing Alpe d'Huez
 - **WHEN** a counted ride reaches the top of Alpe d'Huez at the end of the route

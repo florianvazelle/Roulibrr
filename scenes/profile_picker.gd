@@ -29,7 +29,7 @@ func _ready() -> void:
 			p.name, tr("FTP %d") % Profile.value_of(p.id, "ftp_w"), func():
 				Profile.use_profile(p.id)
 				_leave(), side)
-		UI.level_badge(tile, Progress.of_profile(Profile.profile_dir(p.id).path_join("rides")).level)
+		UI.tile_streak(tile, Progress.of_profile(Profile.profile_dir(p.id).path_join("rides")).streak, roundi(side * 0.36))
 		if p.id == Profile.active_id:
 			tile.name = "Main"  # focused first, so Enter keeps the current rider
 		made.append(tile)

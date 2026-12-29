@@ -19,6 +19,10 @@ const TEXT_FONT := "res://assets/fonts/Barlow-Regular.ttf"
 const TEXT_BOLD_FONT := "res://assets/fonts/Barlow-SemiBold.ttf"
 ## Label variations drawn in the display face; titles and sections are also upper case (see label()).
 const DISPLAY_LABELS := ["TitleLabel", "SectionLabel", "MetricLabel", "FocalLabel", "HudLineLabel"]
+## Where a medal's icon has room for a drawing, as a part of its square.
+const MEDAL_FACE := Rect2(0.31, 0.435, 0.38, 0.38)
+## Trophy metals, by an achievement's tier.
+const TROPHY := {"bronze": Color("d08a55"), "silver": Color("c9d3e3"), "gold": Color("f6c619")}
 const RADIUS := 6
 ## Animation durations: hover and press feedback, state changes and exits, screen and modal entrances.
 const FAST := 0.12
@@ -371,18 +375,44 @@ static func _menu_focus(node: Control) -> void:
 		up = up.get_parent()
 
 
-## A click or tap leaves focus on the control, hidden (gui/common/show_focus_state_on_pointer_event). Enter or
-## Space then shows that focus instead of pressing the control again, as the arrow keys already do. Not in a text
-## field being typed in, where Enter submits.
+## True while the mouse was used last: only the hovered button is lit. False after a navigation key or controller
+## button: only the focused one is. See FocusReveal.
+static var pointing := false
+
+
+## Switches between mouse and keys, so one button at most is lit. The mouse hides the focus but leaves it on its
+## button (as a click does, gui/common/show_focus_state_on_pointer_event); the next navigation key only shows it
+## again there. Other controls keep their arrow keys, and Enter in a text field being typed in still submits.
 class FocusReveal extends Node:
+	const PRESS: Array[StringName] = [&"ui_accept", &"ui_select"]
+	const MOVE: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right", &"ui_focus_next", &"ui_focus_prev"]
+
 	func _input(event: InputEvent) -> void:
-		if not (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_select")):
-			return
 		var focused := get_viewport().gui_get_focus_owner()
-		if focused and not focused.has_focus(true) and not (focused is LineEdit and focused.is_editing()):
+		if event is InputEventMouse:
+			_point(true)
+			if focused is BaseButton and focused.has_focus(true):
+				focused.grab_focus(true)  # already focused: only hides it, without a signal
+				_relight(focused)
+			return
+		var press := PRESS.any(func(action): return event.is_action_pressed(action))
+		if not press and not MOVE.any(func(action): return event.is_action_pressed(action)):
+			return
+		_point(false)
+		if focused and not focused.has_focus(true) and (focused is BaseButton or press) \
+				and not (focused is LineEdit and focused.is_editing()):
 			get_viewport().set_input_as_handled()
 			focused.release_focus()  # re-entering emits focus_entered, so the glow and lift follow
 			focused.grab_focus()
+
+	func _point(on: bool) -> void:
+		if UI.pointing != on:
+			UI.pointing = on
+			_relight(get_viewport().gui_get_hovered_control())
+
+	func _relight(node: Control) -> void:
+		if node and node.has_user_signal("relight"):
+			node.emit_signal("relight")
 
 
 ## Focuses the screen's main action, else the first button in its scrolled content (a list's first row), else
@@ -397,7 +427,7 @@ static func _focus_first(screen: Control) -> void:
 	choices.append_array(screen.find_children("*", "BaseButton", true, false))
 	for b in choices:
 		if b is BaseButton and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
-			b.grab_focus()
+			b.grab_focus(pointing)
 			return
 
 
@@ -425,6 +455,37 @@ static func scroll(page: Control, separation := 10) -> VBoxContainer:
 	rows.add_theme_constant_override("separation", separation)
 	area.add_child(rows)
 	return rows
+
+
+## A row that slides sideways: swipe it, turn the wheel, or press the arrows, which show when it is too long. Returns
+## the row.
+static func side_scroll(parent: Control, separation := 8) -> HBoxContainer:
+	var line := row(parent, 4)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var area := ScrollContainer.new()
+	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	area.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var slide := func(way: int):
+		var to := area.scroll_horizontal + way * int(area.size.x * 0.8)
+		if motion_ok(area):
+			tween(area).tween_property(area, "scroll_horizontal", to, BASE)
+		else:
+			area.scroll_horizontal = to
+	var back := icon_button(line, "back", "Previous", slide.bind(-1))
+	line.add_child(area)
+	var next := icon_button(line, "chevron", "Next", slide.bind(1))
+	var items := row(area, separation)
+	var bar := area.get_h_scroll_bar()
+	var update := func(_value = 0.0):
+		back.visible = bar.max_value > bar.page
+		next.visible = back.visible
+		back.disabled = bar.value <= 0.0
+		next.disabled = bar.value >= bar.max_value - bar.page
+	bar.changed.connect(update)
+	bar.value_changed.connect(update)
+	update.call()
+	return items
 
 
 ## The green slanted band at the top of a screen with its title. Returns the band's row, where a screen can put
@@ -605,20 +666,30 @@ static func button(parent: Control, text: String, pressed: Callable, icon_name :
 
 ## Hover and focus brighten node over FAST instead of snapping; pressing still swaps its style in the same frame.
 static func _feedback(node: BaseButton, glow := Color(1.15, 1.15, 1.15)) -> void:
-	var light := func(on: bool) -> void:
-		if node.has_meta("glow"):
-			node.get_meta("glow").kill()
-		var target := glow if on and not node.disabled else Color.WHITE
-		if not motion_ok(node):
-			node.self_modulate = target
+	_when_lit(node, func(n: BaseButton, on: bool) -> void:
+		if n.has_meta("glow"):
+			n.get_meta("glow").kill()
+		var target := glow if on and not n.disabled else Color.WHITE
+		if not motion_ok(n):
+			n.self_modulate = target
 			return
-		var t := tween(node)
-		t.tween_property(node, "self_modulate", target, FAST)
-		node.set_meta("glow", t)
-	node.mouse_entered.connect(light.bind(true))
-	node.mouse_exited.connect(light.bind(false))
-	node.focus_entered.connect(func(): light.call(node.has_focus(true)))  # not after a click, see FocusReveal
-	node.focus_exited.connect(light.bind(false))
+		var t := tween(n)
+		t.tween_property(n, "self_modulate", target, FAST)
+		n.set_meta("glow", t))
+
+
+## Calls change(node, on) when node may start or stop being the lit button: the focused one, or the hovered one
+## while the mouse is in use. Buttons that take no focus (the ride HUD) always light under the mouse.
+static func _when_lit(node: BaseButton, change: Callable) -> void:
+	if not node.has_user_signal("relight"):
+		node.add_user_signal("relight")  # from FocusReveal
+	var ref: WeakRef = weakref(node)  # deferred calls can land after the button is freed (a list rebuilt under the mouse)
+	var update := func() -> void:
+		var n := ref.get_ref() as BaseButton
+		if n and n.is_inside_tree():
+			change.call(n, n.has_focus(true) or (n.is_hovered() and (pointing or n.focus_mode == Control.FOCUS_NONE)))
+	for event in ["mouse_entered", "mouse_exited", "focus_entered", "focus_exited", "relight"]:
+		node.connect(event, func(): update.call_deferred())  # is_hovered() changes after the signal
 
 
 ## Sets a button's text translated and in upper case. Button has no uppercase switch, so the text is fixed
@@ -685,29 +756,19 @@ static func menu_button(parent: Control, text: String, pressed: Callable, primar
 		badge.add_theme_color_override("font_color", Color(C.on_accent if primary else C.text, 0.75))
 		badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 22)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ref: WeakRef = weakref(node)  # deferred calls can land after the button is freed (a list rebuilt under the mouse)
-	var lift := func() -> void:
-		var n := ref.get_ref() as Button
-		if n == null or not n.is_inside_tree():
-			return
-		var on := n.has_focus(true) or n.get_global_rect().has_point(n.get_global_mouse_position())
+	_when_lit(node, func(n: Button, on: bool) -> void:
+		n.z_index = int(on)  # drawn over its neighbours while it grows
 		n.pivot_offset = n.size / 2.0
 		if n.has_meta("lift"):
 			n.get_meta("lift").kill()
-		var scale_to := Vector2(1.06, 1.06) if on else Vector2.ONE
-		var turn := deg_to_rad(-1.5) if on else 0.0
 		if not motion_ok(n):
 			n.scale = Vector2.ONE  # reduce motion: the glow alone marks it
 			n.rotation = 0.0
 			return
 		var t := tween(n).set_trans(Tween.TRANS_BACK)  # a small overshoot gives it bounce
-		t.tween_property(n, "scale", scale_to, BASE)
-		t.parallel().tween_property(n, "rotation", turn, BASE)
-		n.set_meta("lift", t)
-	for event in ["mouse_entered", "mouse_exited", "focus_entered", "focus_exited"]:
-		node.connect(event, func(): lift.call_deferred())
-	node.focus_entered.connect(func(): node.z_index = 1)  # drawn over its neighbours while it grows
-	node.focus_exited.connect(func(): node.z_index = 0)
+		t.tween_property(n, "scale", Vector2(1.06, 1.06) if on else Vector2.ONE, BASE)
+		t.parallel().tween_property(n, "rotation", deg_to_rad(-1.5) if on else 0.0, BASE)
+		n.set_meta("lift", t))
 	return node
 
 
@@ -888,25 +949,87 @@ static func chip(parent: Control, text: String, on: bool, on_toggled: Callable) 
 	return node
 
 
-## The rider's level in a small yellow disc on the top-right corner of an avatar or rider tile.
-static func level_badge(node: Control, level: int) -> Label:
-	var disc := label(node, str(level))
-	disc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	disc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	disc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	disc.add_theme_font_override("font", font(TEXT_BOLD_FONT))
-	disc.add_theme_font_size_override("font_size", 12)
-	disc.add_theme_color_override("font_color", C.on_accent)
-	var round := box(C.accent, NONE, 9, 0)
-	round.content_margin_left = 4
-	round.content_margin_right = 4
-	disc.add_theme_stylebox_override("normal", round)
-	disc.custom_minimum_size = Vector2(18, 18)
-	disc.tooltip_text = TranslationServer.translate("Level %d") % level
-	disc.mouse_filter = Control.MOUSE_FILTER_PASS
-	disc.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
-	disc.position += Vector2(5, -5)
-	return disc
+## The week streak's flame over the top-right corner of a rider's tile; nothing without a streak.
+static func tile_streak(tile: Control, weeks: int, side: int) -> void:
+	if weeks:
+		var flame := streak_flame(tile, weeks, side)
+		flame.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+		flame.position += Vector2(side * 0.35, -side * 0.15)
+
+
+## A flame with the week streak in it.
+static func streak_flame(parent: Control, weeks: int, side := 40) -> TextureRect:
+	var flame := icon(parent, "flame-fill", C.warn, side)
+	flame.size = Vector2(side, side)
+	_base_icon(flame)
+	var rim := icon(flame, "flame-fill", C.panel, side)  # sets it off from a yellow or orange tile
+	_base_icon(rim)
+	rim.show_behind_parent = true
+	rim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, -3)
+	var number := label(flame, str(weeks))
+	number.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	number.accessibility_name = Progress.streak_line({"streak": weeks})
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number.add_theme_font_override("font", font(DISPLAY_FONT))
+	number.add_theme_font_size_override("font_size", roundi(side * 0.5))
+	number.add_theme_color_override("font_color", C.on_accent)
+	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	number.offset_top = side * 0.26  # the flame's belly, not its tip
+	return flame
+
+
+## For an icon with something drawn on it: tints only the icon, and keeps its large picture smooth when small.
+static func _base_icon(node: TextureRect) -> void:
+	node.self_modulate = node.modulate
+	node.modulate = Color.WHITE
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+## An achievement's trophy: a bronze, silver or gold cup with the achievement's icon on it, grey until earned.
+static func trophy(parent: Control, id: String, earned := true, side := 60) -> TextureRect:
+	var a: Array = Progress.ACHIEVEMENTS[id]
+	return _award(parent, "trophy", TROPHY[a[3]] if earned else C.muted, side, Rect2(0.31, 0.125, 0.38, 0.38), func(mark: Control):
+		_draw_icon(mark, "lock" if a[2] and not earned else a[4]))
+
+
+## A finished route's medal: silver, with the route's shape on it (a ribbon icon once the route is deleted).
+static func route_medal(parent: Control, id: String, side := 60) -> TextureRect:
+	return _award(parent, "medal", TROPHY.silver, side, MEDAL_FACE, func(mark: Control):
+		var shape := RouteLibrary.outline(id)  # read when first drawn, so only once the medals are looked at
+		if shape.is_empty():
+			_draw_icon(mark, "award")
+		else:
+			mark.draw_polyline(Transform2D(0.0, mark.size, 0.0, mark.size / 2.0) * shape, C.on_accent, side / 40.0, true))
+
+
+## A completed monthly mission's medal: gold, with the month over the year.
+static func month_medal(parent: Control, year: int, month: int, side := 60) -> TextureRect:
+	return _award(parent, "medal", TROPHY.gold, side, MEDAL_FACE, func(mark: Control):
+		var face := font(DISPLAY_FONT)
+		for line in [["%02d" % month, 0.5, 0.28], [str(year), 0.95, 0.2]]:  # text, baseline, size
+			mark.draw_string(face, Vector2(-side * 0.1, mark.size.y * line[1]), line[0], HORIZONTAL_ALIGNMENT_CENTER,
+				mark.size.x + side * 0.2, roundi(side * line[2]), C.on_accent))
+
+
+## A trophy or medal; draw_mark(mark) draws on its face, given as a part of the icon's square.
+static func _award(parent: Control, icon_name: String, tint: Color, side: int, face: Rect2, draw_mark: Callable) -> TextureRect:
+	var award := icon(parent, icon_name, tint, side)
+	_base_icon(award)
+	award.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var mark := Control.new()
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.size = face.size * side
+	mark.position = face.position * side
+	mark.draw.connect(draw_mark.bind(mark))
+	award.add_child(mark)
+	return award
+
+
+static func _draw_icon(mark: Control, icon_name: String) -> void:
+	var texture: Texture2D = load("res://assets/ui/icons/%s.svg" % icon_name)
+	mark.set_meta("texture", texture)  # drawing doesn't keep it: once freed, a plain square is left
+	mark.draw_texture_rect(texture, Rect2(Vector2.ZERO, mark.size), false, C.on_accent)
 
 
 ## Marks a choice the rider hasn't earned yet: a lock, how to earn it, and no way to pick it.
@@ -1173,7 +1296,7 @@ class Modal extends Control:
 			if is_instance_valid(other):
 				other.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 		if not _blocked.is_empty() and is_instance_valid(_focus_before) and _focus_before.is_visible_in_tree():
-			_focus_before.grab_focus.call_deferred()
+			_focus_before.grab_focus.call_deferred(UI.pointing)
 		_blocked.clear()
 
 	## kind: "primary" (yellow, focused), "danger" (red) or "normal". The button closes the modal, then calls
@@ -1188,7 +1311,7 @@ class Modal extends Control:
 		b.focus_mode = Control.FOCUS_ALL
 		if _focus == null or (kind == "primary" and _focus.theme_type_variation != "PrimaryButton"):
 			_focus = b  # the main choice, else the first one: Cancel before a destructive action
-		_focus.grab_focus.call_deferred()
+		_focus.grab_focus.call_deferred(UI.pointing)
 		return b
 
 	## Keeps the card inside small windows.

@@ -66,18 +66,22 @@ static func measure(id: String, facts: Array, bias: int) -> float:
 	return 0.0
 
 
-## Months whose mission was completed, by month number -> the first year it was, up to and including today's month.
-static func jerseys(counted: Array, bias: int, today: Dictionary) -> Dictionary:
+## [year, month] of every completed mission, oldest first, up to and including today's month.
+static func completed(counted: Array, bias: int, today: Dictionary) -> Array:
 	var months := {}
 	for f in counted:
 		var d := Progress.local(f.start, bias)
 		months[[d.year, d.month]] = true
 	var keys := months.keys()
 	keys.sort()
+	return keys.filter(func(ym): return ym[0] * 12 + ym[1] <= today.year * 12 + today.month and month(ym[0], ym[1], counted, bias).done)
+
+
+## The jerseys those missions unlock, by month number -> the first year it was completed.
+static func jerseys(done: Array) -> Dictionary:
 	var first := {}
-	for ym in keys:
-		if (ym[0] < today.year or (ym[0] == today.year and ym[1] <= today.month)) and not first.has(ym[1]) \
-				and month(ym[0], ym[1], counted, bias).done:
+	for ym in done:
+		if not first.has(ym[1]):
 			first[ym[1]] = ym[0]
 	return first
 

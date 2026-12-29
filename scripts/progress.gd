@@ -10,23 +10,23 @@ const WEEK_SECONDS := 20 * 60  # moving time that makes a week count for the str
 const AREAS := ["fields", "forest", "vineyard", "mountain"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
 	"November", "December"]
-## id -> [name, how to earn it, secret]. Checked in _earned().
+## id -> [name, how to earn it, secret, trophy metal, icon on the trophy]. Checked in _earned().
 const ACHIEVEMENTS := {
-	"first_ride": ["First pedal strokes", "Save a first ride", false],
-	"century": ["Century", "Ride 100 km in one ride", false],
-	"mountain_goat": ["Mountain goat", "Climb 1,000 m in one ride", false],
-	"grand_tour": ["Grand tour", "Cross fields, forest, vineyard and mountain in one ride", false],
-	"night_owl": ["Night owl", "Ride a route at night", false],
-	"know_your_numbers": ["Know your numbers", "Finish an FTP test", false],
-	"sprinter": ["Sprinter", "Win every sprint of a ride with at least 3 sprints", false],
-	"structured": ["Structured", "Complete 10 workouts", false],
-	"regular": ["Regular", "Reach a 4-week streak", false],
-	"seasoned": ["Seasoned", "Ride 12 weeks in a row", false],
-	"km_1000": ["1,000 km", "Ride 1,000 km in total", false],
-	"halfway": ["Halfway there", "Reach level 10", false],
-	"christmas": ["Christmas spirit", "Ride on 25 December", true],
-	"midnight": ["Midnight rider", "Ride through midnight", true],
-	"ventoux_moon": ["Ventoux by moonlight", "Finish Mont Ventoux at night", true],
+	"first_ride": ["First pedal strokes", "Save a first ride", false, "bronze", "trainer"],
+	"century": ["Century", "Ride 100 km in one ride", false, "gold", "distance"],
+	"mountain_goat": ["Mountain goat", "Climb 1,000 m in one ride", false, "silver", "mountain"],
+	"grand_tour": ["Grand tour", "Cross fields, forest, vineyard and mountain in one ride", false, "silver", "flag"],
+	"night_owl": ["Night owl", "Ride a route at night", false, "bronze", "moon"],
+	"know_your_numbers": ["Know your numbers", "Finish an FTP test", false, "bronze", "bolt"],
+	"sprinter": ["Sprinter", "Win every sprint of a ride with at least 3 sprints", false, "silver", "speed"],
+	"structured": ["Structured", "Complete 10 workouts", false, "silver", "list"],
+	"regular": ["Regular", "Reach a 4-week streak", false, "bronze", "flame"],
+	"seasoned": ["Seasoned", "Ride 12 weeks in a row", false, "gold", "flame"],
+	"km_1000": ["1,000 km", "Ride 1,000 km in total", false, "gold", "distance"],
+	"halfway": ["Halfway there", "Reach level 10", false, "gold", "award"],
+	"christmas": ["Christmas spirit", "Ride on 25 December", true, "bronze", "heart"],
+	"midnight": ["Midnight rider", "Ride through midnight", true, "silver", "clock"],
+	"ventoux_moon": ["Ventoux by moonlight", "Finish Mont Ventoux at night", true, "gold", "mountain"],
 }
 
 static var _cache = null
@@ -46,7 +46,7 @@ static func level_of(xp: int) -> int:
 
 ## Everything progress shows, from index facts. now: unix seconds; bias: local time offset in minutes.
 ## {xp, level, level_xp, next_xp, streak, best_streak, week_done, badges: {route_id: name}, achievements: [ids],
-##  mission: Missions.month(...), jerseys: {month: first year completed}}
+##  mission: Missions.month(...), missions: [[year, month] completed], jerseys: {month: first year completed}}
 static func of(facts: Array, now: int, bias := 0) -> Dictionary:
 	var counted := facts.filter(func(f): return f.counted)
 	var xp := 0.0
@@ -63,7 +63,8 @@ static func of(facts: Array, now: int, bias := 0) -> Dictionary:
 	var today := local(now, bias)
 	result.mission = Missions.month(today.year, today.month, counted, bias)
 	result.mission.catch_up = today.day >= Missions.CATCH_UP_DAY
-	result.jerseys = Missions.jerseys(counted, bias, today)
+	result.missions = Missions.completed(counted, bias, today)
+	result.jerseys = Missions.jerseys(result.missions)
 	result.achievements = ACHIEVEMENTS.keys().filter(func(id): return _earned(id, counted, result, bias))
 	return result
 
@@ -153,7 +154,7 @@ static func _earned(id: String, counted: Array, p: Dictionary, bias: int) -> boo
 
 
 ## What a new ride adds: progress after minus before. {xp, level (0 if unchanged), streak (0 if unchanged),
-## badges: [names], achievements: [ids], stages: [indexes newly done], mission_done, jersey (month or 0)}
+## badges: [route ids], achievements: [ids], stages: [indexes newly done], mission_done, jersey (month or 0)}
 static func gained(before: Dictionary, after: Dictionary) -> Dictionary:
 	var stages := []
 	for k in after.mission.stages.size():
@@ -161,27 +162,19 @@ static func gained(before: Dictionary, after: Dictionary) -> Dictionary:
 			stages.append(k)
 	return {"xp": after.xp - before.xp, "level": after.level if after.level > before.level else 0,
 		"streak": after.streak if after.week_done and not before.week_done else 0,
-		"badges": after.badges.keys().filter(func(id): return not before.badges.has(id)).map(func(id): return after.badges[id]),
+		"badges": after.badges.keys().filter(func(id): return not before.badges.has(id)),
 		"achievements": after.achievements.filter(func(id): return id not in before.achievements),
 		"stages": stages, "mission_done": after.mission.done and not before.mission.done,
 		"jersey": after.mission.month if after.mission.done and not before.mission.done else 0}
 
 
-## Home's streak text.
+## The streak in words.
 static func streak_line(p: Dictionary) -> String:
 	if p.streak > 0:
 		return _t("1-week streak") if p.streak == 1 else _t("%d-week streak") % p.streak
 	if p.best_streak > 0:
 		return _t("Best streak: %d weeks") % p.best_streak if p.best_streak > 1 else _t("Best streak: 1 week")
 	return _t("Ride 20 minutes this week to start a streak")
-
-
-## Home's mission text, such as "Mission: 2 of 3 · catch-up week".
-static func mission_line(p: Dictionary) -> String:
-	if p.mission.done:
-		return _t("Mission complete")
-	var done: int = p.mission.stages.filter(func(s): return s.done).size()
-	return _t("Mission: %d of 3") % done + (" · " + _t("catch-up week") if p.mission.catch_up else "")
 
 
 ## The report's lines for what a ride earns (gained()), with the colours a new level unlocks.
@@ -195,8 +188,8 @@ static func gain_lines(g: Dictionary, before: Dictionary, after: Dictionary) -> 
 					lines.append(_t("New colour in My rider: %s") % _t(item.name))
 	if g.streak:
 		lines.append(_t("This week counts: %d-week streak") % g.streak if g.streak > 1 else _t("This week counts: 1-week streak"))
-	for badge in g.badges:
-		lines.append(_t("Route badge: %s") % badge)
+	for id in g.badges:
+		lines.append(_t("Route medal: %s") % after.badges[id])
 	for id in g.achievements:
 		lines.append(_t("Achievement: %s") % _t(ACHIEVEMENTS[id][0]))
 	for k in g.stages:

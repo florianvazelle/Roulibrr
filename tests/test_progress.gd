@@ -165,6 +165,9 @@ func test_secret_achievements(t) -> void:
 	var ventoux := fact({}, {"route_id": "mont-ventoux", "route_finished": true, "night": true})
 	t.check(_earns("ventoux_moon", [ventoux]) and _earns("night_owl", [ventoux]), "Ventoux at night earns both")
 	t.check(Progress.ACHIEVEMENTS.values().filter(func(a): return a[2]).size() == 3, "three secret achievements")
+	for id in Progress.ACHIEVEMENTS:
+		var a: Array = Progress.ACHIEVEMENTS[id]
+		t.check(UI.TROPHY.has(a[3]) and ResourceLoader.exists("res://assets/ui/icons/%s.svg" % a[4]), "%s has a trophy" % id)
 
 
 func test_old_night_ride_counts_but_not_for_night_owl(t) -> void:
@@ -211,10 +214,26 @@ func test_catch_up_week_and_jersey(t) -> void:
 		facts += completing(id, 23)  # nothing until the catch-up week
 	var p := Progress.of(facts, at(2027, 3, 28))
 	t.check(p.mission.done and p.mission.catch_up, "finished in the catch-up week, got %s" % p.mission)
+	t.check(p.missions == [[2027, 3]], "one medal, for March 2027, got %s" % [p.missions])
 	t.check(p.jerseys == {3: 2027}, "the March jersey, first earned in 2027, got %s" % p.jerseys)
 	var before := Progress.of(facts.slice(0, facts.size() - 1), at(2027, 3, 28))
 	var gain := Progress.gained(before, p)
 	t.check(gain.mission_done and gain.jersey == 3, "the ride that finishes it gets the jersey")
+	var next_year := []
+	for id in Missions.pick(2028, 3):
+		next_year += completing(id, 23).map(func(f): return f.merged({"start": f.start + 366 * 86400}, true))
+	p = Progress.of(facts + next_year, at(2028, 4, 2))
+	t.check(p.missions == [[2027, 3], [2028, 3]] and p.jerseys == {3: 2027}, "a medal each year, one jersey, got %s" % [p.missions])
+
+
+func test_route_outline(t) -> void:
+	var shape := RouteLibrary.outline("alpe-dhuez")
+	var box := Rect2(shape[0], Vector2.ZERO)
+	for p in shape:
+		box = box.expand(p)
+	t.check(shape.size() == RouteLibrary.OUTLINE_POINTS and absf(maxf(box.size.x, box.size.y) - 1.0) < 0.01
+		and box.get_center().length() < 0.01, "the shape fills a unit square around 0, got %s" % box)
+	t.check(RouteLibrary.outline("import-gone").is_empty(), "no shape for a deleted route")
 
 
 func test_unfinished_month_stays_unfinished(t) -> void:

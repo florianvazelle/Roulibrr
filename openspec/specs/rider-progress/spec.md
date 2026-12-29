@@ -56,21 +56,28 @@ A week SHALL run from Monday to Sunday in local time. A week SHALL count when it
 - **THEN** the current streak shows 0 next to the best streak, with no warning or message
 
 ### Requirement: Progress on Home and the profile
-Home SHALL show the current week streak and this month's mission stages done, such as "2 of 3". The profile tile in the profile picker and on Home SHALL show the rider's level. These SHALL fit the 800×480 window in English and French.
+The rider's tile on Home and in the profile picker SHALL show the current week streak as a number in a flame, and no flame when there is no streak. The level and this month's mission SHALL show on the Progress tab only. The flame SHALL fit the 800×480 window in English and French.
 
 #### Scenario: Home at a glance
-- **WHEN** a level 6 rider with a 4-week streak who has finished 1 of 3 mission stages opens Home
-- **THEN** Home shows the 4-week streak and "1 of 3", and their tile shows level 6
+- **WHEN** a level 6 rider with a 4-week streak opens Home
+- **THEN** their tile shows a flame with 4 in it, and no level
 
 ### Requirement: Progress page
-The profile screen SHALL have a Progress tab showing: the level and XP bar, the current and best streak, route badges, achievements and this month's mission with its three stages. Unearned achievements SHALL appear greyed out with how to earn them, and secret ones as "?". The tab SHALL be built from the same progress values as Home and the report.
+The profile screen SHALL have a Progress tab showing: the level and XP bar, the current streak in a flame, and the best one when it is longer, with the medals of finished routes and completed monthly missions beside it in a row that slides sideways, achievements and this month's mission with its three stages. The tab SHALL be built from the same progress values as Home and the report.
 
 #### Scenario: Opening the Progress tab
 - **WHEN** the rider opens Profile and chooses Progress
-- **THEN** they see their level, streaks, earned and unearned badges and achievements, and this month's mission
+- **THEN** they see their level, streaks, their route and month medals, earned and unearned achievements, and this month's mission
+
+### Requirement: Achievement trophies
+Each achievement SHALL show on the Progress tab as a bronze, silver or gold trophy, with how many are earned out of the total. Unearned achievements SHALL appear greyed out with how to earn them, and secret ones as "?".
+
+#### Scenario: Some earned
+- **WHEN** a rider who earned 4 of the 15 achievements opens the Progress tab
+- **THEN** 4 trophies are in colour, 11 are grey, and "4 / 15" shows
 
 ### Requirement: Progress on the ride report
-The report of a ride that has just finished SHALL list what saving it earns, worked out by comparing progress with and without this ride: XP and any new level, the streak if this ride made the week count, new route badges, new achievements, finished mission stages and the month's jersey. If the ride doesn't count, the report SHALL say so in one line. Nothing SHALL be earned if the ride is discarded. A ride opened from History SHALL show no list.
+The report of a ride that has just finished SHALL list what saving it earns, worked out by comparing progress with and without this ride: XP and any new level, the streak if this ride made the week count, new route medals, new achievements, finished mission stages and the month's jersey. If the ride doesn't count, the report SHALL say so in one line. Nothing SHALL be earned if the ride is discarded. A ride opened from History SHALL show no list.
 
 #### Scenario: A ride that levels up
 - **WHEN** a counted ride takes the rider from level 4 to level 5 and unlocks a jersey colour

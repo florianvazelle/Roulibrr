@@ -5,6 +5,7 @@ extends Control
 
 const FIELDS := ["weight_kg", "ftp_w", "max_hr"]
 const UNITS := {"ftp_w": "W", "max_hr": "bpm"}  # the weights take the rider's unit, see _refresh
+const MEDAL_WIDTH := 100  # one place on the shelf, and the flame's
 
 var _inputs := {}
 var _error: Label
@@ -42,7 +43,7 @@ func _ready() -> void:
 	_refresh()
 
 
-## Level, streaks, this month's mission, route badges and achievements (secret ones as "?" until earned).
+## Level, streak with route and month medals, this month's mission and achievements (secret ones as "?" until earned).
 func _progress_card(list: VBoxContainer) -> void:
 	var p := Progress.current()
 	var level := UI.setting_block(list)
@@ -59,8 +60,22 @@ func _progress_card(list: VBoxContainer) -> void:
 	level.add_child(bar)
 	var xp := UI.label(level, "", "MutedLabel")
 	xp.text = tr("%d XP · top level") % p.xp if p.next_xp < 0 else tr("%d XP · %d to level %d") % [p.xp, p.next_xp - p.xp, p.level + 1]
-	var streak := UI.label(level, "")
-	streak.text = Progress.streak_line(p) + ("  ·  " + tr("Best streak: %d weeks") % p.best_streak if p.streak and p.best_streak > p.streak else "")
+	if not p.streak:
+		UI.label(level, "").text = Progress.streak_line(p)
+	var won := UI.row(level, 16)
+	if p.streak:
+		var streak := VBoxContainer.new()
+		won.add_child(streak)
+		UI.streak_flame(streak, p.streak, 64).size_flags_horizontal = SIZE_SHRINK_CENTER
+		if p.best_streak > p.streak:
+			_small(streak, tr("Best streak: %d weeks") % p.best_streak, "MutedLabel").custom_minimum_size.x = MEDAL_WIDTH
+	var shelf := UI.side_scroll(won)
+	for ym in p.missions:
+		_shelf_tile(shelf, "%s %d" % [tr(Progress.MONTHS[ym[1] - 1]), ym[0]], UI.month_medal.bind(ym[0], ym[1], 64))
+	for id in p.badges:
+		_shelf_tile(shelf, p.badges[id], UI.route_medal.bind(id, 64))
+	if p.missions.is_empty() and p.badges.is_empty():
+		UI.label(level, "Finish a route or all of a month's missions to earn its medal.", "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var mission := UI.setting_block(list)
 	var heading := UI.section(mission, "")
 	heading.text = tr("%s mission") % tr(Progress.MONTHS[p.mission.month - 1])
@@ -73,29 +88,61 @@ func _progress_card(list: VBoxContainer) -> void:
 		var state := tr("Done") if stage.done else (tr("Opens on day %d") % stage.opens if today < stage.opens
 			else Missions.progress_text(stage))
 		_progress_row(mission, tr("Stage %d: %s") % [k + 1, tr(stage.text)], state, stage.done)
-	var badges := UI.setting_block(list)
-	UI.section(badges, "Route badges")
-	if p.badges.is_empty():
-		UI.label(badges, "Ride a route to its end to earn its badge.", "MutedLabel")
-	for id in p.badges:
-		_progress_row(badges, p.badges[id], "", true, "award")
 	var achievements := UI.setting_block(list)
-	UI.section(achievements, "Achievements")
+	var top := UI.row(achievements, 10)
+	UI.section(top, "Achievements").size_flags_horizontal = SIZE_EXPAND_FILL
+	UI.label(top, "", "MutedLabel").text = "%d / %d" % [p.achievements.size(), Progress.ACHIEVEMENTS.size()]
+	var grid := GridContainer.new()
+	grid.columns = 3 if UI.is_compact(get_viewport_rect().size) else 5  # 15 trophies: full rows either way
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 16)
+	achievements.add_child(grid)
 	for id in Progress.ACHIEVEMENTS:
-		var a: Array = Progress.ACHIEVEMENTS[id]
-		var earned: bool = id in p.achievements
-		if a[2] and not earned:
-			_progress_row(achievements, "?", "", false)
-		else:
-			_progress_row(achievements, tr(a[0]), tr(a[1]), earned)
+		_trophy_tile(grid, id, id in p.achievements)
+
+
+## An achievement: its trophy, name and how to earn it, dimmed until earned; a secret one stays "?".
+func _trophy_tile(parent: Control, id: String, earned: bool) -> void:
+	var a: Array = Progress.ACHIEVEMENTS[id]
+	var tile := VBoxContainer.new()
+	tile.size_flags_horizontal = SIZE_EXPAND_FILL
+	tile.add_theme_constant_override("separation", 2)
+	tile.modulate.a = 1.0 if earned else 0.55
+	parent.add_child(tile)
+	UI.trophy(tile, id, earned)
+	var hidden: bool = a[2] and not earned
+	_small(tile, "?" if hidden else tr(a[0]), "", 14)
+	if not hidden:
+		_small(tile, tr(a[1]), "MutedLabel")
+
+
+## A place on the medal shelf: make(tile) adds the medal, its name goes under it.
+func _shelf_tile(shelf: Control, medal_name: String, make: Callable) -> void:
+	var tile := VBoxContainer.new()
+	tile.custom_minimum_size.x = MEDAL_WIDTH
+	tile.add_theme_constant_override("separation", 2)
+	shelf.add_child(tile)
+	make.call(tile)
+	_small(tile, medal_name)
+
+
+## Small centred words, already translated.
+func _small(parent: Control, text: String, variation := "", font_size := 12) -> Label:
+	var words := UI.label(parent, "", variation)
+	words.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	words.text = text
+	words.add_theme_font_size_override("font_size", font_size)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return words
 
 
 ## One line of the Progress tab: a name and a detail, dimmed until earned.
-func _progress_row(parent: Control, text: String, detail: String, earned: bool, icon_name := "") -> void:
+func _progress_row(parent: Control, text: String, detail: String, earned: bool) -> void:
 	var line := UI.row(parent, 10)
 	line.modulate.a = 1.0 if earned else 0.55
-	if icon_name or earned:
-		UI.icon(line, icon_name if icon_name else "flag", UI.C.accent, 18)
+	if earned:
+		UI.icon(line, "flag", UI.C.accent, 18)
 	var name_label := UI.label(line, "")
 	name_label.text = text
 	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # already translated (or a route name)
@@ -106,8 +153,6 @@ func _progress_row(parent: Control, text: String, detail: String, earned: bool, 
 		detail_label.text = detail
 		detail_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		detail_label.size_flags_horizontal = SIZE_EXPAND_FILL
-		detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## The rider's tile, name and values, the FTP test, units and language, then Delete when another profile exists.

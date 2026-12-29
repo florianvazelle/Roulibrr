@@ -6,7 +6,7 @@ Defines how screens, modals, menus and HUD elements animate, so that every movem
 ## Requirements
 
 ### Requirement: Shared timing and easing
-Every UI animation SHALL use one of three durations: fast (about 0.12 s) for hover and press feedback, base (about 0.2 s) for state changes and exits, and slow (about 0.32 s) for screen and modal entrances. Entrances SHALL ease out and exits SHALL ease in. No UI animation SHALL last longer than 0.4 s, except a looping hint.
+Every UI animation SHALL use one of three durations: fast (about 0.12 s) for hover and press feedback, base (about 0.2 s) for state changes and exits, and slow (about 0.32 s) for screen and modal entrances. Entrances SHALL ease out and exits SHALL ease in. No UI animation SHALL last longer than 0.4 s, except a looping hint and the home title (see "Home title").
 
 #### Scenario: Hovering a button
 - **WHEN** the pointer moves onto a menu button
@@ -66,6 +66,17 @@ When the rider's "Reduce motion" setting is on, screen transitions, staggers, sl
 #### Scenario: Zone change with reduce motion
 - **WHEN** "Reduce motion" is on and a workout enters a new block
 - **THEN** the banner changes to the new zone colour without sliding or flashing
+
+### Requirement: Home title
+The first time the home screen shows after the app starts, the letters of ROULIBRR SHALL roll in from the left edge one after another, then BRR SHALL shiver and turn icy blue, all within about 2 s. The menu SHALL be usable throughout. Later visits SHALL show the title in place. While the pointer is over the title, BRR SHALL shiver. With "Reduce motion" on, the title SHALL be in place at once, and BRR SHALL only change colour under the pointer.
+
+#### Scenario: Starting the app
+- **WHEN** the home screen first shows after launch
+- **THEN** the letters roll in and line up, BRR shivers, and the title comes to rest within about 2 s
+
+#### Scenario: Pointing at the title
+- **WHEN** the rider holds the mouse over the title, on any visit
+- **THEN** BRR shivers until the mouse leaves
 
 ### Requirement: Ride loading screen
 While the ride world loads, the navy cover SHALL show the name of the route (or "Free ride" for a generated route), a progress bar and a short label for the current stage. The bar and the label SHALL move on at least once per stage while loading, so the app never looks frozen for the whole load.

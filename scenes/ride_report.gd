@@ -118,6 +118,16 @@ func _progress(content: VBoxContainer) -> void:
 		var words := UI.label(card, "")
 		words.text = line
 		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if gain.achievements or gain.badges or gain.mission_done:
+		var shelf := HFlowContainer.new()
+		shelf.add_theme_constant_override("h_separation", 12)
+		card.add_child(shelf)
+		if gain.mission_done:
+			UI.month_medal(shelf, after.mission.year, after.mission.month)
+		for id in gain.badges:
+			UI.route_medal(shelf, id)
+		for id in gain.achievements:
+			UI.trophy(shelf, id)
 	if (gain.level or gain.mission_done) and UI.motion_ok(self):  # a moment worth a little pop
 		var panel := card.get_parent() as Control
 		panel.resized.connect(func(): panel.pivot_offset = panel.size / 2.0, CONNECT_ONE_SHOT)

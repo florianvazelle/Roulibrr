@@ -46,10 +46,7 @@ func _refresh() -> void:
 	if routes.filter(func(e): return e.id == _selected).is_empty():
 		_selected = routes[0].id if routes else ""
 	for e in routes:
-		var detail := tr("%s · %d m climbing · %s") % [Profile.format_distance(e.distance), roundi(e.ascent),
-			tr("bundled") if e.bundled else (tr("drawn") if e.has("drawn") else tr("imported"))]
-		if e.real_terrain:
-			detail += " · " + tr("real terrain")
+		var detail := tr("%s · %d m climbing") % [Profile.format_distance(e.distance), roundi(e.ascent)]
 		var on: bool = e.id == _selected
 		var line: HBoxContainer = UI.list_row(_list, e.name, detail, func():
 			if _selected == e.id:
@@ -57,6 +54,14 @@ func _refresh() -> void:
 			else:
 				_selected = e.id
 				_refresh(), on).get_child(0)
+		if e.real_terrain:
+			_mark(line, "mountain", tr("real terrain"), on)
+		if e.bundled:
+			_mark(line, "box", tr("bundled"), on)
+		elif e.has("drawn"):
+			_mark(line, "pencil", tr("drawn"), on)
+		else:
+			_mark(line, "import", tr("imported"), on)
 		if not e.has_elevation:
 			var flat := UI.status(line, "No elevation data: ridden flat", "warn")
 			flat.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -88,6 +93,14 @@ func _refresh() -> void:
 	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	credit.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED  # pack credits are kept as written
 	credit.text = "\n".join([tr(RouteLibrary.CREDIT)] + RidePacks.credits())
+
+
+## An icon for one property of a route, named on hover and to screen readers. Clicks still reach the row.
+func _mark(line: HBoxContainer, icon_name: String, tip: String, on: bool) -> void:
+	var mark := UI.icon(line, icon_name, Color(UI.C.on_accent, 0.7) if on else UI.C.muted, 20)
+	mark.tooltip_text = tip
+	mark.accessibility_name = tip
+	mark.mouse_filter = MOUSE_FILTER_PASS
 
 
 func _edit(id: String) -> void:

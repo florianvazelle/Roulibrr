@@ -3,10 +3,13 @@ extends Control
 ## to recover the active profile's unfinished ride.
 
 static var _asked := false
+static var _rolled := false  # the title rolls in once per launch
 
 var _menu: VBoxContainer
-var _wordmark: Label
-var _streak: HFlowContainer  # the week streak and the mission
+var _wordmark: HBoxContainer  # one label per letter
+var _title_time := 0.0  # seconds since the title started to roll in
+var _cold := 0.0  # how much BRR shivers, 0 to 1
+var _title_hovered := false
 var _tagline: Label
 var _corner_bottom: HBoxContainer
 var _hints: HBoxContainer
@@ -19,9 +22,15 @@ const DevicesScreen := preload("res://scenes/devices_screen.gd")
 const STATUS_TEXT := {"connected": "Connected", "connecting": "Connecting...", "disconnected": "Disconnected", "missing": "Not connected"}
 ## Below this width the card would touch a centred menu, so the menu moves left.
 const CENTRED_WIDTH := 1060
+## The title's entrance, in seconds: each letter rolls for ROLL, the last one first, then BRR shivers until TITLE_END.
+const ROLL := 0.7
+const ROLL_GAP := 0.07
+const SHIVER_AT := 1.35
+const TITLE_END := 1.8
 
 
 func _ready() -> void:
+	set_process(false)  # only while the title moves
 	if not _asked and not Bench.requested():  # the bench opens the ride itself
 		_asked = true
 		if not Profile.toured:
@@ -55,14 +64,21 @@ func _ready() -> void:
 	_menu = VBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 10)
 	add_child(_menu)
-	_wordmark = UI.label(_menu, "Roulibrr", "TitleLabel")
-	_wordmark.uppercase = true
-	_wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wordmark.add_theme_color_override("font_shadow_color", UI.C.brand_dark)
-	_wordmark.add_theme_constant_override("shadow_offset_y", 5)
+	_wordmark = UI.row(_menu, 0)
+	_wordmark.size_flags_horizontal = SIZE_SHRINK_CENTER  # only the letters react to the mouse
+	_wordmark.accessibility_name = "Roulibrr"
+	for letter in "Roulibrr":
+		var label := UI.label(_wordmark, "", "TitleLabel")
+		label.text = letter
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		label.add_theme_color_override("font_shadow_color", UI.C.brand_dark)
+		label.add_theme_constant_override("shadow_offset_y", 5)
+		label.offset_transform_enabled = true  # a container resets position and rotation, not these
+		label.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
+	_wordmark.mouse_entered.connect(_hover_title.bind(true))
+	_wordmark.mouse_exited.connect(_hover_title.bind(false))
 	_tagline = UI.label(_menu, "Indoor cycling, fully offline.", "MutedLabel")
 	_tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_progress_line(_menu)
 	var saved := RideHistory.list().size()
 	if Profile.ftp_nudge_due(saved) and FirstRunTour.step != "ftp":
 		_ftp_nudge(_menu, saved)
@@ -85,6 +101,12 @@ func _ready() -> void:
 	resized.connect(_fit)
 	_menu.minimum_size_changed.connect(_centre_menu)
 	_fit()
+	if _rolled or not UI.motion_ok(self):
+		_title_time = TITLE_END
+	else:
+		_tagline.modulate.a = 0.0
+		set_process(true)
+	_rolled = true
 	if Graphics.install_hint_due():
 		_install_hint()
 	if Profile.reset_message:
@@ -96,15 +118,45 @@ func _ready() -> void:
 		_ftp_step(saved)
 
 
+func _hover_title(on: bool) -> void:
+	_title_hovered = on
+	set_process(true)
+
+
+## ROULIBRR rolls in like wheels, then BRR shivers, and shivers again for as long as the mouse is over the title.
+func _process(delta: float) -> void:
+	_title_time += minf(delta, 0.05)  # a slow first frame doesn't skip the entrance
+	var shivering := _title_hovered or (_title_time > SHIVER_AT and _title_time < TITLE_END)
+	_cold = move_toward(_cold, 1.0 if shivering else 0.0, delta / UI.BASE)
+	var shake := _cold if UI.motion_ok(self) else 0.0  # reduce motion: BRR only turns blue
+	var letters := _wordmark.get_children()
+	for i in letters.size():
+		var letter: Label = letters[i]
+		var u := clampf((_title_time - UI.FAST - (letters.size() - 1 - i) * ROLL_GAP) / ROLL, 0.0, 1.0)
+		var start := _menu.position.x + _wordmark.position.x + letter.position.x + letter.size.y  # from off the left edge
+		var x := -start * pow(1.0 - u, 3.0)
+		var turn := x / (letter.size.y * 0.4)  # rolls without slipping
+		if i >= 5:  # BRR
+			var wave := shake * sin(_title_time * TAU * 14.0 + i * 2.0)
+			x += wave * letter.size.y * 0.033
+			turn += wave * 0.09
+			letter.self_modulate = Color.WHITE.lerp(Color(0.59, 0.86, 1.0), _cold)
+		letter.offset_transform_position.x = x
+		letter.offset_transform_rotation = turn
+	_tagline.modulate.a = clampf((_title_time - 1.2) / UI.BASE, 0.0, 1.0)
+	if _title_time >= TITLE_END and _cold == 0.0 and not _title_hovered:
+		set_process(false)
+
+
 ## Large windows: the menu in the centre, the checklist top right, demo and credits bottom right, key hints bottom
 ## left. Medium windows: the menu moves left. Small windows: it also shrinks, so the corners keep their room.
 func _fit() -> void:
 	var compact := UI.is_compact(size)
 	var gutter := 16.0 if compact else 24.0
-	_wordmark.add_theme_font_size_override("font_size", 40 if compact else 76)
+	for letter in _wordmark.get_children():
+		letter.add_theme_font_size_override("font_size", 40 if compact else 76)
 	_wordmark.visible = not (compact and _nudge)  # the reminder needs its room
 	_tagline.visible = not compact
-	_streak.visible = not compact
 	_menu.add_theme_constant_override("separation", 6 if compact else 10)
 	for b in _menu.get_children():
 		if b is Button:
@@ -183,19 +235,6 @@ func _install_hint() -> void:
 	UI.square_button(hint, "×", func():
 		Graphics.set_value("install_hint_shown", GraphicsService.INSTALL_HINT_LAUNCHES)
 		hint.queue_free())
-
-
-## The week streak and this month's mission, under the tagline; Profile's Progress tab has the details.
-func _progress_line(parent: Control) -> void:
-	var p := Progress.current()
-	_streak = HFlowContainer.new()  # wraps, so long languages don't widen the menu
-	_streak.alignment = FlowContainer.ALIGNMENT_CENTER
-	_streak.add_theme_constant_override("h_separation", 16)
-	parent.add_child(_streak)
-	for part in [["flame", p.streak > 0, Progress.streak_line(p)], ["flag", p.mission.done, Progress.mission_line(p)]]:
-		var line := UI.row(_streak, 6)
-		UI.icon(line, part[0], UI.C.accent if part[1] else UI.C.muted, 18)
-		UI.label(line, "", "MutedLabel").text = part[2]
 
 
 ## The demo choice: free ride, a workout or a climb, on the simulated trainer, never saved.
@@ -323,9 +362,8 @@ func _fill_rider() -> void:
 	tile.mouse_filter = MOUSE_FILTER_IGNORE  # the button around it takes the press
 	tile.focus_mode = FOCUS_NONE
 	tile.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
-	var badge := UI.level_badge(tile, Progress.current().level)
-	badge.mouse_filter = MOUSE_FILTER_IGNORE
-	badge.position.y += 2.0  # inside the row's button
+	var p := Progress.current()
+	UI.tile_streak(tile, p.streak, 26)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -339,6 +377,9 @@ func _fill_rider() -> void:
 	_fit_button(_rider, line, 8.0, 4.0)
 	_rider.tooltip_text = Profile.active_name()
 	_rider.accessibility_name = "%s, %s. %s, %s" % [tr("Profile"), Profile.active_name(), values, detail]
+	if p.streak:
+		_rider.tooltip_text += "\n" + Progress.streak_line(p)
+		_rider.accessibility_name += ". " + Progress.streak_line(p)
 
 
 func _card_label(parent: Control, text: String, font_size: int, tint: Color = UI.C.text) -> Label:

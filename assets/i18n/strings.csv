@@ -167,7 +167,7 @@ threshold,seuil,Schwelle,umbral,soglia,limiar,drempel
 anaerobic,anaérobie,anaerob,anaeróbico,anaerobico,anaeróbico,anaeroob
 Real roads with their real gradient. Bring your own as a GPX file.,De vraies routes avec leur vraie pente. Ajoutez les vôtres en fichier GPX.,Echte Straßen mit ihrer echten Steigung. Bring deine eigenen als GPX-Datei mit.,Carreteras reales con su pendiente real. Añade las tuyas como archivo GPX.,Strade vere con la loro vera pendenza. Aggiungi le tue come file GPX.,Estradas reais com a sua inclinação real. Traga as suas como ficheiro GPX.,Echte wegen met hun echte helling. Voeg je eigen toe als GPX-bestand.
 Import GPX,Importer un GPX,GPX importieren,Importar GPX,Importa GPX,Importar GPX,GPX importeren
-%s · %d m climbing · %s,%s · %d m de dénivelé · %s,%s · %d Hm · %s,%s · %d m de desnivel · %s,%s · %d m di dislivello · %s,%s · %d m de subida · %s,%s · %d hm · %s
+%s · %d m climbing,%s · %d m de dénivelé,%s · %d Hm,%s · %d m de desnivel,%s · %d m di dislivello,%s · %d m de subida,%s · %d hm
 bundled,inclus,mitgeliefert,incluida,incluso,incluído,meegeleverd
 imported,importé,importiert,importada,importato,importado,geïmporteerd
 No elevation data: ridden flat,Pas de données d'altitude : roulé à plat,Keine Höhendaten: flach gefahren,Sin datos de altitud: se rueda en llano,Nessun dato di altitudine: percorso in piano,Sem dados de altitude: pedalado em plano,Geen hoogtegegevens: vlak gereden
@@ -559,6 +559,7 @@ Last used,Dernier utilisé,Zuletzt verwendet,Último usado,Ultimo usato,Último 
 %d more,%d de plus,%d weitere,%d más,altri %d,mais %d,nog %d
 trainer mass %s · max grade %d %%,masse du home trainer %s · pente max %d %%,Trainermasse %s · max. Steigung %d %%,masa del rodillo %s · pendiente máx. %d %%,massa del rullo %s · pendenza max %d %%,massa do rolo %s · inclinação máx. %d %%,trainermassa %s · max. helling %d %%
 Next,Suivant,Weiter,Siguiente,Avanti,Seguinte,Volgende
+Previous,Précédent,Zurück,Anterior,Precedente,Anterior,Vorige
 Step %d of %d,Étape %d sur %d,Schritt %d von %d,Paso %d de %d,Passo %d di %d,Passo %d de %d,Stap %d van %d
 Measure your FTP,Mesurez votre FTP,Miss deine FTP,Mide tu FTP,Misura la tua FTP,Meça o seu FTP,Meet je FTP
 Your FTP sets your training zones. A 20-minute ramp test measures it; you can take it later from Workouts.,Votre FTP fixe vos zones d'entraînement. Un test rampe de 20 minutes la mesure ; vous pourrez le faire plus tard depuis Séances.,Deine FTP bestimmt deine Trainingszonen. Ein 20-minütiger Rampentest misst sie; du kannst ihn später unter Workouts machen.,Tu FTP fija tus zonas de entrenamiento. Un test de rampa de 20 minutos lo mide; puedes hacerlo más tarde desde Entrenamientos.,La tua FTP fissa le zone di allenamento. Un test a rampa di 20 minuti la misura; puoi farlo più tardi da Allenamenti.,O seu FTP define as zonas de treino. Um teste em rampa de 20 minutos mede-o; pode fazê-lo mais tarde em Treinos.,Je FTP bepaalt je trainingszones. Een ramptest van 20 minuten meet hem; je kunt hem later doen vanuit Trainingen.
@@ -637,14 +638,11 @@ Level %d,Niveau %d,Level %d,Nivel %d,Livello %d,Nível %d,Niveau %d
 Best streak: %d weeks,Meilleure série : %d semaines,Beste Serie: %d Wochen,Mejor racha: %d semanas,Serie migliore: %d settimane,Melhor série: %d semanas,Beste reeks: %d weken
 Best streak: 1 week,Meilleure série : 1 semaine,Beste Serie: 1 Woche,Mejor racha: 1 semana,Serie migliore: 1 settimana,Melhor série: 1 semana,Beste reeks: 1 week
 Ride 20 minutes this week to start a streak,Roulez 20 minutes cette semaine pour lancer une série,"Fahr diese Woche 20 Minuten, um eine Serie zu starten",Rueda 20 minutos esta semana para empezar una racha,Pedala 20 minuti questa settimana per iniziare una serie,Pedale 20 minutos esta semana para começar uma série,Rijd deze week 20 minuten om een reeks te beginnen
-Mission complete,Mission terminée,Mission abgeschlossen,Misión completada,Missione completata,Missão concluída,Missie voltooid
-Mission: %d of 3,Mission : %d sur 3,Mission: %d von 3,Misión: %d de 3,Missione: %d di 3,Missão: %d de 3,Missie: %d van 3
-catch-up week,semaine de rattrapage,Nachholwoche,semana de recuperación,settimana di recupero,semana de recuperação,inhaalweek
 +%d XP,+%d XP,+%d XP,+%d XP,+%d XP,+%d XP,+%d XP
 New colour in My rider: %s,Nouvelle couleur dans Mon cycliste : %s,Neue Farbe in Mein Fahrer: %s,Nuevo color en Mi ciclista: %s,Nuovo colore in Il mio ciclista: %s,Nova cor em O meu ciclista: %s,Nieuwe kleur in Mijn renner: %s
 This week counts: %d-week streak,Cette semaine compte : série de %d semaines,Diese Woche zählt: %d Wochen in Folge,Esta semana cuenta: racha de %d semanas,Questa settimana conta: serie di %d settimane,Esta semana conta: série de %d semanas,Deze week telt: reeks van %d weken
 This week counts: 1-week streak,Cette semaine compte : série d'une semaine,Diese Woche zählt: 1 Woche in Folge,Esta semana cuenta: racha de 1 semana,Questa settimana conta: serie di 1 settimana,Esta semana conta: série de 1 semana,Deze week telt: reeks van 1 week
-Route badge: %s,Badge de parcours : %s,Streckenabzeichen: %s,Insignia de ruta: %s,Distintivo del percorso: %s,Emblema de percurso: %s,Routebadge: %s
+Route medal: %s,Médaille de parcours : %s,Streckenmedaille: %s,Medalla de ruta: %s,Medaglia del percorso: %s,Medalha de percurso: %s,Routemedaille: %s
 Achievement: %s,Succès : %s,Erfolg: %s,Logro: %s,Obiettivo raggiunto: %s,Conquista: %s,Prestatie: %s
 Mission stage %d done: %s,Étape %d de la mission terminée : %s,Missionsetappe %d geschafft: %s,Etapa %d de la misión completada: %s,Tappa %d della missione completata: %s,Etapa %d da missão concluída: %s,Missie-etappe %d voltooid: %s
 %s mission complete: a new jersey colour in My rider,Mission terminée (%s) : une nouvelle couleur de maillot dans Mon cycliste,Mission abgeschlossen (%s): eine neue Trikotfarbe in Mein Fahrer,Misión completada (%s): un nuevo color de maillot en Mi ciclista,Missione completata (%s): un nuovo colore di maglia in Il mio ciclista,Missão concluída (%s): uma nova cor de camisola em O meu ciclista,Missie voltooid (%s): een nieuwe shirtkleur in Mijn renner
@@ -654,8 +652,7 @@ Progress,Progression,Fortschritt,Progreso,Progressi,Progresso,Voortgang
 Catch-up week: every stage is still open until the end of the month.,Semaine de rattrapage : toutes les étapes restent ouvertes jusqu'à la fin du mois.,Nachholwoche: Alle Etappen sind noch bis zum Monatsende offen.,Semana de recuperación: todas las etapas siguen abiertas hasta fin de mes.,Settimana di recupero: tutte le tappe restano aperte fino a fine mese.,Semana de recuperação: todas as etapas continuam abertas até ao fim do mês.,Inhaalweek: alle etappes blijven open tot het einde van de maand.
 Opens on day %d,Ouvre le %d,Ab dem %d. offen,Se abre el día %d,Si apre il giorno %d,Abre no dia %d,Opent op dag %d
 Stage %d: %s,Étape %d : %s,Etappe %d: %s,Etapa %d: %s,Tappa %d: %s,Etapa %d: %s,Etappe %d: %s
-Route badges,Badges de parcours,Streckenabzeichen,Insignias de ruta,Distintivi dei percorsi,Emblemas de percurso,Routebadges
-Ride a route to its end to earn its badge.,Roulez un parcours jusqu'au bout pour gagner son badge.,"Fahr eine Strecke bis zum Ende, um ihr Abzeichen zu verdienen.",Completa una ruta hasta el final para ganar su insignia.,Percorri un percorso fino alla fine per ottenere il suo distintivo.,Faça um percurso até ao fim para ganhar o seu emblema.,Rijd een route tot het einde om de badge te verdienen.
+Finish a route or all of a month's missions to earn its medal.,Terminez un parcours ou toutes les missions d'un mois pour gagner sa médaille.,"Schließe eine Strecke oder alle Missionen eines Monats ab, um die Medaille zu gewinnen.",Completa una ruta o todas las misiones de un mes para ganar su medalla.,Completa un percorso o tutte le missioni di un mese per vincere la sua medaglia.,Conclua um percurso ou todas as missões de um mês para ganhar a sua medalha.,Voltooi een route of alle missies van een maand om de medaille te verdienen.
 Achievements,Succès,Erfolge,Logros,Obiettivi raggiunti,Conquistas,Prestaties
 First pedal strokes,Premiers coups de pédale,Erste Pedaltritte,Primeras pedaladas,Prime pedalate,Primeiras pedaladas,Eerste pedaalslagen
 Save a first ride,Enregistrer une première sortie,Eine erste Fahrt speichern,Guarda una primera salida,Salva una prima uscita,Guarde uma primeira pedalada,Sla een eerste rit op

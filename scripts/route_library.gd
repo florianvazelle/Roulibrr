@@ -2,6 +2,7 @@ class_name RouteLibrary
 ## Bundled routes (res://data/routes) and imported routes (user://routes, summarised in index.json).
 
 const BUNDLED_DIR := "res://data/routes"
+const OUTLINE_POINTS := 40
 const CREDIT := "Bundled routes © OpenStreetMap contributors (ODbL), routed with BRouter, elevation from SRTM."
 
 static var import_dir := "user://routes"
@@ -10,6 +11,7 @@ static var selected: Route = null
 ## Its id, remembered so an interrupted ride can continue on it; "" for a generated road.
 static var selected_id := ""
 static var _bundled := []
+static var _outlines := {}
 
 
 ## Each entry says whether a map pack covers its start (real_terrain), checked now so packs added later count.
@@ -28,8 +30,32 @@ static func list() -> Array:
 
 ## Elevation missing from the GPX comes from the map packs, and their tiles along the route are read now.
 static func load_route(id: String) -> Route:
-	var dir := import_dir if id.begins_with("import-") or id.begins_with("drawn-") else BUNDLED_DIR
-	return load_file(dir.path_join(id + ".gpx"))
+	return load_file(_path(id))
+
+
+## The route's shape for a small drawing: OUTLINE_POINTS points around (0, 0), its longer side 1 long. Empty when the
+## file is gone. Kept once read: a long route takes about 50 ms.
+static func outline(id: String) -> PackedVector2Array:
+	if _outlines.has(id):
+		return _outlines[id]
+	var path := _path(id)
+	var route: Route = Route.from_gpx(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var points := PackedVector2Array()
+	if route:
+		for i in OUTLINE_POINTS:
+			var p := route.pos[roundi(i * (route.pos.size() - 1.0) / (OUTLINE_POINTS - 1))]
+			points.append(Vector2(p.x, p.z))  # x east, z south: screen y grows south too
+		var box := Rect2(points[0], Vector2.ZERO)
+		for p in points:
+			box = box.expand(p)
+		points = Transform2D(0.0, -box.get_center()) * points
+		points = Transform2D.IDENTITY.scaled(Vector2.ONE / maxf(maxf(box.size.x, box.size.y), 1.0)) * points
+	_outlines[id] = points
+	return points
+
+
+static func _path(id: String) -> String:
+	return (import_dir if id.begins_with("import-") or id.begins_with("drawn-") else BUNDLED_DIR).path_join(id + ".gpx")
 
 
 static func load_file(path: String) -> Route:
@@ -79,6 +105,7 @@ static func save_drawn(id: String, route_name: String, draft: RouteDraft) -> Dic
 	if file == null or not file.store_string(text):
 		return {"ok": false, "message": TranslationServer.translate("Could not save the route: %s") % error_string(FileAccess.get_open_error()), "id": id}
 	file.close()
+	_outlines.erase(id)
 	var entry := _summary(id, route, false)
 	entry.drawn = draft.layout()
 	var index := _index().filter(func(e): return e.id != id)
@@ -102,6 +129,7 @@ static func drawn(id: String) -> Dictionary:
 
 
 static func delete(id: String) -> void:
+	_outlines.erase(id)
 	DirAccess.remove_absolute(import_dir.path_join(id + ".gpx"))
 	JsonFile.write(import_dir.path_join("index.json"), _index().filter(func(e): return e.id != id))
 

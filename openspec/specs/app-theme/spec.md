@@ -84,11 +84,16 @@ Every confirmation, notice and choice SHALL open as a themed modal in the app's 
 - **THEN** the modal closes, nothing is saved or discarded, and the ride is offered again on the next launch
 
 ### Requirement: Keyboard navigation in menus
-On every screen except the ride screen, the arrow keys and Tab SHALL move focus between controls. Enter or Space SHALL activate the focused control, and Esc SHALL go back, or close the open modal first. The focused control SHALL show a clear brand-green focus state. When a menu screen opens, its first control or its main action SHALL be focused. The bottom of each menu screen SHALL show hints for these keys.
+On every screen except the ride screen, the arrow keys and Tab SHALL move focus between controls. Enter or Space SHALL activate the focused control, and Esc SHALL go back, or close the open modal first. The focused control SHALL show a clear brand-green focus state. When a menu screen opens, its first control or its main action SHALL be focused. At most one button SHALL look focused or hovered at a time: the focused one after a key or controller press, the one under the pointer after the mouse is used, and none when the pointer is over no button. The first navigation key after the mouse SHALL show the last focused button again without moving or pressing. The bottom of each menu screen SHALL show hints for these keys.
 
 #### Scenario: Main menu with the keyboard
 - **WHEN** the main menu opens and the rider presses Down twice and then Enter
 - **THEN** focus moves down two buttons, each focused button visibly highlighted, and Enter opens that button's screen
+
+#### Scenario: From the mouse back to the keyboard
+- **GIVEN** Ride is focused on the main menu and the rider moves the mouse over Routes, then off every button
+- **WHEN** the rider presses Down
+- **THEN** Routes alone was highlighted under the pointer, then no button, and the key highlights Ride again
 
 #### Scenario: Esc goes back
 - **WHEN** the rider presses Esc on the workouts screen with no modal open
