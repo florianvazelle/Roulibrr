@@ -1,0 +1,7 @@
+- Niveaux, séries de semaines, médailles, succès et missions du mois
+- Course contre le fantôme de votre meilleure sortie sur un parcours
+- ERG en sortie libre ; capteurs de puissance et de cadence avec le home trainer
+- Anciens Tacx, OpenBikeControl, toute la sortie depuis une manette Zwift
+- Catégories des montées, recherche de lieu, lacs
+- Vitesses virtuelles plus réalistes, liste de contrôle sur l'accueil
+- Corrigé : connexions et étalonnages qui pouvaient rester bloqués

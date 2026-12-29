@@ -12,8 +12,9 @@
     <p>Indoor cycling, fully offline. Connect your smart trainer, pick a workout or a climb, and ride.</p>
     <ul>
       <li>Free rides through a 3D world on real routes: Alpe d'Huez, Mont Ventoux, Lac d'Annecy and Chianti</li>
-      <li>22 workouts, with ERG mode holding the target power, and .zwo, .erg, .mrc and .fit import</li>
-      <li>Smart trainers over Bluetooth FTMS, power meters and heart rate straps</li>
+      <li>23 workouts, with ERG mode holding the target power, and .zwo, .erg, .mrc and .fit import</li>
+      <li>Smart trainers over Bluetooth FTMS, power meters, cadence sensors and heart rate straps</li>
+      <li>A ghost of your best ride to race, levels, week streaks, medals and monthly missions</li>
       <li>Ride history, ride reports, and .fit or .gpx export</li>
       <li>No account, no ads, no analytics, no network</li>
     </ul>
@@ -23,6 +24,10 @@
   <url type="bugtracker">https://github.com/florianvazelle/Roulibrr/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-29"/>
+    <release version="0.3.0" date="2026-12-25"/>
+    <release version="0.2.1" date="2026-12-23"/>
+    <release version="0.2.0" date="2026-12-23"/>
     <release version="0.1.2" date="2026-12-19"/>
   </releases>
 </component>

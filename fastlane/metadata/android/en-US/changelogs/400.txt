@@ -1,0 +1,7 @@
+- Levels, week streaks, route medals, achievements and monthly missions
+- Race a ghost of your best ride on a route
+- ERG on free rides; power meter and cadence sensor alongside a trainer
+- Older Tacx trainers, OpenBikeControl, and the whole ride from a Zwift controller
+- Climb categories, place search in the route editor, lakes
+- Virtual gears that feel real, a checklist on Home
+- Fixed connections and calibrations that could hang
