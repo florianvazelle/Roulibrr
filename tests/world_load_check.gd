@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await _check_trainer_road(recorder, trainer)
 	await _check_cover()
 	_check_reduced_motion()
+	await _check_camera()
 	await _check_ghost(recorder, trainer)
 	await _check_ghost_race(recorder, trainer)
 	print("%d failure(s)" % failures)
@@ -219,6 +220,32 @@ func _check_trainer_road(recorder: RideRecorder, trainer: TrainerService) -> voi
 
 func _last_grade(backend: FakeBackend) -> float:
 	return backend.writes.back().decode_s16(3) / 100.0 if backend.writes else NAN
+
+
+## Every view but first person has the rider in the middle from side to side: before, in and after a sharp corner, and
+## at both ends, where there is no road for the camera to stand on.
+func _check_camera() -> void:
+	load("res://scripts/route_library.gd").selected = Route.from_points(
+		[[45.0, 6.0, 0.0], [45.0018, 6.0, 0.0], [45.0018, 6.00254, 0.0]], "Corner")
+	var world = load("res://scenes/free_ride.tscn").instantiate()
+	root.add_child(world)
+	if not world.is_loaded:
+		await world.loaded
+	world.set_process(false)
+	var middle: Vector2 = world._camera.get_viewport().get_visible_rect().size / 2.0
+	for view in world.VIEWS.size():
+		if view == world.FIRST_PERSON:
+			continue
+		world.show_view(view)
+		for d in [0.0, 150.0, 195.0, 200.0, 210.0, world.route.distance]:
+			world.distance = d
+			world._place(true)
+			var rider: Vector3 = world._rider.global_position + Vector3.UP
+			var at: Vector2 = world._camera.unproject_position(rider)
+			if world._camera.is_position_behind(rider) or absf(at.x - middle.x) > 2.0 or absf(at.y - middle.y) > middle.y * 0.6:
+				_fail("%s does not look at the rider at %.0f m: %s" % [world.VIEWS[view][0], d, at])
+	world.queue_free()
+	await process_frame
 
 
 func _open_world(route: Route, id: String) -> Node:

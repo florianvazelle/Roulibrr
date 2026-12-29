@@ -21,6 +21,7 @@ const NEAR := 90.0  # beyond this, hills grow with distance, for a deeper horizo
 const OTHER_ROAD := 20.0
 const GAP := 0.5
 const OWN_SAMPLES := 3  # parts of the route nearer than this along it are the same stretch, not another
+const RUN_REACH := 220.0  # m
 const ROAD_REACH := 4.0  # half a road with its shoulder
 const WIDE_CELL := 100.0
 const FIRST_HILL := 3  # the column at HILLS
@@ -48,12 +49,13 @@ static var _cover := PackedFloat32Array()  # per sample: 0 off the packs, 1 well
 
 
 ## Height of the ground above the road at sample i (negative below it), at a lateral offset (positive is right).
-static func height(route: Route, areas: Array[String], i: int, offset: float) -> float:
+## beyond: for the level road past the route's ends, how far from the end sample.
+static func height(route: Route, areas: Array[String], i: int, offset: float, beyond := Vector3.ZERO) -> float:
 	_prepare(route)
 	var reach := absf(offset)
 	if reach <= SHOULDER:
 		return 0.0
-	var at := Scenery.point(route, i, offset)
+	var at := Scenery.point(route, i, offset) + beyond
 	var n := clampf(_noise.get_noise_2d(at.x, at.z) / 0.6, -1.0, 1.0)  # 2-octave simplex stays within about ±0.6
 	var ditch := -(0.3 + 0.3 * absf(n))
 	if reach <= DITCH:
@@ -73,6 +75,10 @@ static func height(route: Route, areas: Array[String], i: int, offset: float) ->
 		var caps := _caps_at(route, i, signf(offset))
 		var k := mini(COLUMNS.bsearch(reach), COLUMNS.size() - 1)
 		h = minf(h, caps[k] if reach >= COLUMNS[k] else minf(caps[k - 1], caps[k]))
+		if beyond and cover(route, i) == 0.0:  # made-up hills past an end: under any road their wide triangles may span
+			for j in route.by_run(0 if i == 0 else 1):
+				if Vector2(route.pos[j].x - at.x, route.pos[j].z - at.z).length() < RUN_REACH:
+					h = minf(h, route.pos[j].y - route.pos[i].y - GAP)
 	return h
 
 
@@ -169,7 +175,12 @@ static func _land(route: Route, areas: Array[String], i: int, reach: float, at: 
 		if not is_nan(real):
 			# Past NEAR, FarGround carries the real ground on and the strip dives under it: its wide columns, fanned
 			# from one part of a hairpin climb, would otherwise span another part and pass over its road.
-			land = lerpf(land, real + n * DETAIL if reach <= NEAR else real - FarGround.SINK, _cover[i])
+			if reach <= NEAR:
+				var lake := Lakes.share(route, at)
+				real += n * DETAIL * (1.0 - lake) - Lakes.BED * lake
+			else:
+				real -= FarGround.SINK
+			land = lerpf(land, real, _cover[i])
 	return land
 
 
@@ -300,6 +311,7 @@ static func _prepare_real(route: Route) -> void:
 		found = found or not is_nan(raw[k])
 	if not found:
 		return
+	Lakes.prepare(route)
 	_offset.resize(count)
 	_cover.resize(count)
 	# Running sums make both windows O(count), even on a 200 km route.

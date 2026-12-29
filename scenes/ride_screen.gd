@@ -728,7 +728,8 @@ func _process(_delta: float) -> void:
 	_banner_next.visible = _banner_next.text != ""
 	if _block_bar:
 		_block_bar.visible = _player != null and not _player.done and not _prompt()
-	_fps.text = tr("%d fps") % Graphics.fps
+	_fps.visible = Graphics.settings.fps_counter  # each time: Settings opens over the ride too
+	_fps.text = tr("%d fps") % Engine.get_frames_per_second()
 	if GraphicsService.should_offer(Graphics.avg30(), Graphics.settings.preset, Graphics.offered):
 		_offer_low_fps()
 	_auto_hide(_delta)
@@ -1136,7 +1137,7 @@ func _build_overlays() -> void:
 	_fps.add_theme_font_size_override("font_size", 12)
 	_fps.add_theme_color_override("font_outline_color", UI.C.bg)  # readable over the sky
 	_fps.add_theme_constant_override("outline_size", 4)
-	_fps.visible = Graphics.settings.fps_counter
+	_fps.visible = false
 	var center := CenterContainer.new()
 	center.set_anchors_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE

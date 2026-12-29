@@ -105,6 +105,30 @@ func test_heading_smooth_across_samples(t) -> void:
 	t.check(rad_to_deg(worst) < 1.0, "heading jumps by %.1f° at a sample" % rad_to_deg(worst))
 
 
+## A right-angle corner is ridden and drawn as a round bend through the file's own points.
+func test_corners_are_round(t) -> void:
+	var r := Route.from_points([[45.0, 6.0, 0.0], [45.0018, 6.0, 0.0], [45.0018, 6.00254, 0.0]], "Corner")
+	var rows := Scenery.rows(r, 0, r.pos.size() - 1)
+	var worst := 0.0
+	for k in range(1, rows.size() - 1):
+		var a := r.curve(rows[k]) - r.curve(rows[k - 1])
+		worst = maxf(worst, rad_to_deg(a.angle_to(r.curve(rows[k + 1]) - r.curve(rows[k]))))
+	t.check(worst < 45.0, "a 90 degree corner turns by at most %.0f degrees at once" % worst)
+	t.check(rows.size() < r.pos.size() + 20, "finer only at the corner: %d rows" % rows.size())
+	for i in r.pos.size():
+		t.check(r.position_at(i * r.step).distance_to(r.pos[i]) < 0.01, "through sample %d" % i)
+
+
+## The drawn road goes on past both ends, but not into another part of the route.
+func test_road_past_the_ends(t) -> void:
+	var r := Route.from_points([[45.0, 6.0, 0.0], [45.01, 6.0, 50.0]], "Straight")
+	t.check(r.run(0) == Route.RUN and r.run(1) == Route.RUN, "all the way on a straight route")
+	t.check(r.curve(-10.0).distance_to(r.pos[0] + Vector3(0, 0, 10.0 * r.step)) < 0.1, "level, straight back: %s" % r.curve(-10.0))
+	# North, then round to pass 100 m behind the start.
+	r = Route.from_points([[45.0, 6.0, 0.0], [45.003, 6.0, 0.0], [45.003, 6.003, 0.0], [44.9991, 6.003, 0.0], [44.9991, 5.99, 0.0]], "Loop")
+	t.check(r.run(0).size() > 0 and r.run(0)[-1] * r.step < 100.0, "stops before the road behind: %s" % [r.run(0)])
+
+
 func test_import_survives_reload(t) -> void:
 	t.clean(DIR)
 	RouteLibrary.import_dir = DIR

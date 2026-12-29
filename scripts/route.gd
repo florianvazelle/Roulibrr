@@ -6,6 +6,11 @@ const STEP := 10.0
 const SMOOTH_HALF_WINDOW := 4  # 9 samples, about 90 m
 const SMOOTH_HALF_WINDOW_PACK := 20  # map pack heights on a road along a valley side are noisier: about 410 m
 const MAX_GRADE := 25.0
+## The 3D world's road goes straight and level on past both ends, so no view shows an edge: [samples out], unless it
+## would come within RUN_CLEAR of the route's next (or last) RUN_CHECK samples, which are drawn at the same time.
+const RUN := [1, 2, 3, 5, 8, 12, 18, 28, 40]
+const RUN_CLEAR := 30.0  # m
+const RUN_CHECK := 250
 const EARTH_RADIUS := 6371000.0
 const GENERATED_BASE := 200.0  # generated hills swing about ±60 m around this, so the altitude shown is never negative
 
@@ -260,9 +265,42 @@ func lat_lon_at(d: float) -> Vector2:
 
 
 func position_at(d: float) -> Vector3:
-	var f := index_at(d)
-	var i := mini(int(f), pos.size() - 2)
-	return pos[i].lerp(pos[i + 1], f - i)
+	return curve(index_at(d))
+
+
+## Local position at a fractional sample: a curve through the samples, so a turn is round and not a corner at each one.
+## Heights go straight from sample to sample, as the grades do.
+func curve(f: float) -> Vector3:
+	var last := pos.size() - 1
+	if f < 0.0 or f > last:
+		var end := 0 if f < 0.0 else last
+		var out := pos[maxi(end - 1, 0)].direction_to(pos[maxi(end, 1)]) * Vector3(1, 0, 1)
+		return pos[end] + out.normalized() * (f - end) * step
+	var i := clampi(int(f), 0, last - 1)
+	var before := pos[i - 1] if i > 0 else 2.0 * pos[i] - pos[i + 1]
+	var after := pos[i + 2] if i + 2 <= last else 2.0 * pos[i + 1] - pos[i]
+	var at := pos[i].cubic_interpolate(pos[i + 1], before, after, f - i)
+	at.y = lerpf(pos[i].y, pos[i + 1].y, f - i)
+	return at
+
+
+## How far past an end the drawn road goes on, as the entries of RUN used: 0 is the start, 1 the finish.
+func run(end: int) -> Array:
+	var last := pos.size() - 1
+	var used := []
+	for out in RUN:
+		var at := curve(-out if end == 0 else last + out)
+		for j in by_run(end):
+			if Vector2(pos[j].x - at.x, pos[j].z - at.z).length() < RUN_CLEAR:
+				return used
+		used.append(out)
+	return used
+
+
+## The samples drawn at the same time as the road past an end, but for the stretch it carries on.
+func by_run(end: int) -> Array:
+	var last := pos.size() - 1
+	return range(20, mini(RUN_CHECK, last)) if end == 0 else range(maxi(last - RUN_CHECK, 0), last - 20)
 
 
 ## Horizontal travel direction at a distance (unit vector). Taken over one sample around d, so it turns smoothly

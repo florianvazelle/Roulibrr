@@ -152,12 +152,13 @@ static func hairpin_route() -> Route:
 
 func test_road_edge_never_folds(t) -> void:
 	var route := hairpin_route()
-	for i in route.pos.size() - 1:
-		# Left edge, centre, right edge (3 m half-width) at this sample and the next.
-		var now := [Scenery.edge(route, i, -3.0), route.pos[i], Scenery.edge(route, i, 3.0)]
-		var next := [Scenery.edge(route, i + 1, -3.0), route.pos[i + 1], Scenery.edge(route, i + 1, 3.0)]
+	var rows := Scenery.rows(route, 0, route.pos.size() - 1)
+	for r in rows.size() - 1:
+		# Left edge, centre, right edge (3 m half-width) at this row of the mesh and the next.
+		var now := [Scenery.edge(route, rows[r], -3.0), route.curve(rows[r]), Scenery.edge(route, rows[r], 3.0)]
+		var next := [Scenery.edge(route, rows[r + 1], -3.0), route.curve(rows[r + 1]), Scenery.edge(route, rows[r + 1], 3.0)]
 		for k in 2:
-			t.check(Scenery.diagonal(now[k], now[k + 1], next[k], next[k + 1]) >= 0, "road folds at sample %d, half %d" % [i, k])
+			t.check(Scenery.diagonal(now[k], now[k + 1], next[k], next[k + 1]) >= 0, "road folds at sample %.1f, half %d" % [rows[r], k])
 	var folded := Scenery.diagonal(Vector3(-3, 0, 0), Vector3.ZERO, Vector3(0, 0, -10), Vector3(-3, 0, -10))
 	t.check(folded == -1, "a quad whose edges swap is folded")
 	var gentle := Route.generated(1)

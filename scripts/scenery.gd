@@ -22,6 +22,9 @@ const LAMP_OFFSET := 5.4
 const LAMP_SPACING := 25.0
 const SIDEWALK := [3.42, 5.6]  # from the kerb stone to the sidewalk's outer edge, raised KERB above the road; lamps stand on it
 const KERB := 0.12
+const BEND := 0.07  # rad (4 degrees) turned at a sample, above which the road beside it is drawn in finer steps
+const BEND_ROWS := 5  # steps then between two samples, 2 m each
+const CURVED := [6.0, 13.0]  # m from the road's centre, over which the ground goes from the road's curve to straight steps
 const GUTTER := 0.3  # concrete channel between the road edge and the kerb face, outside the rideable width
 ## Other props and grass keep this far from the road in a village.
 const VILLAGE_CLEAR := 30.0
@@ -92,12 +95,12 @@ static func point(route: Route, i: int, offset: float) -> Vector3:
 
 
 ## Like point, but on the inside of a turn the offset stops short of the turn's centre, so the road edge never folds.
-static func edge(route: Route, i: int, offset: float) -> Vector3:
-	var last := route.pos.size() - 1
-	if i <= 0 or i >= last:
-		return point(route, i, offset)
-	var d1 := route.pos[i] - route.pos[i - 1]
-	var d2 := route.pos[i + 1] - route.pos[i]
+static func edge(route: Route, i: float, offset: float) -> Vector3:
+	if i <= 0.0 or i >= route.pos.size() - 1:
+		return point(route, int(i), offset)
+	var here := route.curve(i)
+	var d1 := here - route.curve(i - 1.0 / BEND_ROWS)
+	var d2 := route.curve(i + 1.0 / BEND_ROWS) - here
 	d1.y = 0.0
 	d2.y = 0.0
 	var turn := d1.angle_to(d2)
@@ -110,7 +113,23 @@ static func edge(route: Route, i: int, offset: float) -> Vector3:
 	var dir := d1.normalized() + d2.normalized()
 	if dir.length() < 0.01:  # a full reversal
 		dir = d1
-	return route.pos[i] + Vector3(-dir.z, 0.0, dir.x).normalized() * offset
+	return here + Vector3(-dir.z, 0.0, dir.x).normalized() * offset
+
+
+## The rows of the road and ground meshes over samples a..b: each sample, and BEND_ROWS to a step where the road turns.
+static func rows(route: Route, a: int, b: int) -> PackedFloat32Array:
+	var found := PackedFloat32Array()
+	for i in range(a, b):
+		var bend := false
+		for k in [i, i + 1]:
+			if k > 0 and k < route.pos.size() - 1:
+				var d1 := route.pos[k] - route.pos[k - 1]
+				var d2 := route.pos[k + 1] - route.pos[k]
+				bend = bend or absf(Vector2(d1.x, d1.z).angle_to(Vector2(d2.x, d2.z))) > BEND
+		for n in BEND_ROWS if bend else 1:
+			found.append(i + float(n) / BEND_ROWS)
+	found.append(b)
+	return found
 
 
 ## How to split the quad between a sample (a0 left of b0) and the next (a1, b1) so both triangles face up:
@@ -173,10 +192,16 @@ static func row_offsets(preset: String) -> Array:
 	return ROW_OFFSETS.slice(0, 2) if preset == "low" else ROW_OFFSETS
 
 
-## Point at a fractional sample, between point(i) and point(i + 1).
+## Point at a fractional sample: beside the road along its curve, further out straight between point(i) and point(i + 1),
+## as Terrain's care for other roads expects.
 static func point_at(route: Route, i: float, offset: float) -> Vector3:
 	var i0 := mini(int(i), route.pos.size() - 2)
-	return point(route, i0, offset).lerp(point(route, i0 + 1, offset), i - i0)
+	var straight := point(route, i0, offset).lerp(point(route, i0 + 1, offset), i - i0)
+	var out := smoothstep(CURVED[0], CURVED[1], absf(offset))
+	if i == i0 or out == 1.0:
+		return straight
+	var dir := route.curve(minf(i + 0.05, i0 + 1)) - route.curve(maxf(i - 0.05, i0))
+	return (route.curve(i) + Vector3(-dir.z, 0.0, dir.x).normalized() * offset).lerp(straight, out)
 
 
 ## Distant peaks for a chunk: count transforms of the 1 m peak model, scaled to hundreds of metres, on either side

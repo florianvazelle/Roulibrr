@@ -486,6 +486,15 @@ func _ride_modes() -> void:
 	hud.get_viewport().push_input(f3.duplicate())
 	await process_frame
 	check(not debug.visible, "F3 again hides it")
+	var graphics: Node = root.get_node("Graphics")
+	var counted: bool = graphics.settings.fps_counter
+	for on in [true, false]:  # as Settings does over a ride; not saved, so the rider's own choice stays
+		graphics.settings.fps_counter = on
+		await process_frame
+		await process_frame
+		check(hud._fps.is_visible_in_tree() == on, "the FPS counter turns %s during a ride" % ("on" if on else "off"))
+	check(hud._fps.text.ends_with(" fps"), "with a value: %s" % hud._fps.text)
+	graphics.settings.fps_counter = counted
 	hud.get_parent().free()
 	hud = await _ride_hud("workout")
 	check(hud._erg != null and hud._erg.button_pressed, "a workout has an ERG switch, on")

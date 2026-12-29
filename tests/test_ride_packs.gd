@@ -251,6 +251,10 @@ func test_far_ground(t) -> void:
 	_install(t)
 	var route := Route.from_gpx(_east_gpx(45.5, 15.0))  # 15 m above the pack, as in test_real_ground
 	var areas := TerrainTests.areas_of(route, "fields")
+	var road := route.pos.duplicate()
+	for out in range(1, Route.RUN[-1] + 1):  # it goes on past both ends
+		road.append(route.curve(-out))
+		road.append(route.curve(route.pos.size() - 1 + out))
 	var far_worst := 0.0
 	var far_count := 0
 	var near_highest := -INF
@@ -267,7 +271,7 @@ func test_far_ground(t) -> void:
 			var uv2: Vector2 = arrays[Mesh.ARRAY_TEX_UV2][k]
 			t.check(uv2.x == 0.0 and absf(uv2.y - (real - Terrain.tree_line(route))) < 0.5, "altitude above the tree line: %s" % uv2)
 			var gap := INF
-			for p in route.pos:
+			for p in road:
 				gap = minf(gap, Vector2(p.x - v.x, p.z - v.z).length())
 			real += Terrain.real_base(route, 0)
 			if gap > Terrain.NEAR + 20.0:

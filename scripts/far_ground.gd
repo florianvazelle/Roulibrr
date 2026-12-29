@@ -8,6 +8,7 @@ const TILE := 1500.0  # m on a side
 const STEP := 60.0  # m between vertices; the pack's own grid is 90 m
 const SINK := 40.0  # m below the real ground, for the tiles under the strip and the strip under the tiles
 const RISE_FROM := 50.0  # m from the route where the tiles start rising, level with real ground by Terrain.NEAR
+const LAKE_BELOW := 1.0  # m, at least, from a road down to a lake beside it
 const LATTICE := 500.0  # m between the points that set the height base and colour, shared by neighbouring tiles
 const NEAR_EVERY := 3  # route samples used for the distance to the route (30 m apart)
 const LATTICE_EVERY := 20  # route samples searched for a lattice point's nearest (200 m apart)
@@ -29,8 +30,8 @@ static func keys_near(at: Vector3, reach: float) -> Array[Vector2i]:
 	return keys
 
 
-## The tile's ground mesh, or null where no pack has any of it.
-static func build(route: Route, areas: Array[String], key: Vector2i, material: Material) -> MeshInstance3D:
+## The tile's ground mesh, with its lakes as a child, or null where no pack has any of it.
+static func build(route: Route, areas: Array[String], key: Vector2i, material: Material, water: Material = null) -> MeshInstance3D:
 	if route != _route:
 		_route = route
 		_lattice = {}
@@ -41,10 +42,18 @@ static func build(route: Route, areas: Array[String], key: Vector2i, material: M
 	var gap := PackedFloat32Array()
 	gap.resize(n * n)
 	gap.fill(INF)
+	var road := gap.duplicate()  # and how high the lowest road there is: a lake stays below it
 	var box := Rect2(origin, Vector2.ONE * TILE).grow(strip)
 	var cells := ceili(strip / STEP)
+	var line := PackedVector3Array()
 	for j in range(0, route.pos.size(), NEAR_EVERY):
-		var p := Vector2(route.pos[j].x, route.pos[j].z)
+		line.append(route.pos[j])
+	for end in 2:  # and the road past the ends
+		var run := route.run(end)
+		for out in range(1, run[-1] + 1 if run else 0, NEAR_EVERY):
+			line.append(route.curve(-out if end == 0 else route.pos.size() - 1 + out))
+	for on_road in line:
+		var p := Vector2(on_road.x, on_road.z)
 		if not box.has_point(p):
 			continue
 		var cx := roundi((p.x - origin.x) / STEP)
@@ -52,31 +61,38 @@ static func build(route: Route, areas: Array[String], key: Vector2i, material: M
 		for z in range(maxi(cz - cells, 0), mini(cz + cells, n - 1) + 1):
 			for x in range(maxi(cx - cells, 0), mini(cx + cells, n - 1) + 1):
 				var d := p.distance_to(origin + Vector2(x, z) * STEP)
+				if d < strip:
+					road[z * n + x] = minf(road[z * n + x], on_road.y)
 				if d < gap[z * n + x]:
 					gap[z * n + x] = d
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var heights := PackedFloat32Array()
+	var corners := PackedVector3Array()
+	var levels := PackedFloat32Array()  # local height of a lake's water at each vertex on or by one, else NAN
 	var any := false
-	var line := Terrain.tree_line(route)
+	var trees := Terrain.tree_line(route)
 	for z in n:
 		for x in n:
 			var at := Vector3(origin.x + x * STEP, 0.0, origin.y + z * STEP)
 			var base := _base(route, areas, at)
 			at.y = Terrain.pack_height(route, at)
 			heights.append(at.y)
+			var level := Lakes.level(route, at)
+			levels.append(level if is_nan(level) else minf(level + base[0], road[z * n + x] - LAKE_BELOW))
 			var above := Terrain.NO_ALTITUDE
 			if is_nan(at.y):
 				at.y = 0.0
 			else:
 				any = true
-				above = at.y - line
-				at.y += base[0] - SINK * (1.0 - smoothstep(RISE_FROM, strip, gap[z * n + x]))
+				above = at.y - trees
+				at.y += base[0] - Lakes.BED * Lakes.share(route, at) - SINK * (1.0 - smoothstep(RISE_FROM, strip, gap[z * n + x]))
 			var tint: Color = base[1]
 			tint.a = 0.0  # no gravel
 			st.set_color(tint)
 			st.set_uv2(Vector2(0.0, above))  # no edge fade: the far plane fades it
 			st.add_vertex(at)
+			corners.append(at)
 	if not any:
 		return null
 	for z in n - 1:
@@ -91,6 +107,36 @@ static func build(route: Route, areas: Array[String], key: Vector2i, material: M
 	var instance := MeshInstance3D.new()
 	instance.mesh = st.commit()
 	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lake := _lake(corners, levels, n)
+	if lake:
+		lake.material_override = water
+		instance.add_child(lake)
+	return instance
+
+
+## The water of a tile, one step past the shore so the ground's own shape draws the shoreline; null with no lake.
+static func _lake(corners: PackedVector3Array, levels: PackedFloat32Array, n: int) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var any := false
+	for z in n - 1:
+		for x in n - 1:
+			var a := z * n + x
+			var known := NAN
+			for v in [a, a + 1, a + n, a + n + 1]:
+				if not is_nan(levels[v]):
+					known = levels[v]
+			if is_nan(known):
+				continue
+			any = true
+			for v in [a, a + 1, a + n, a + 1, a + n + 1, a + n]:
+				st.add_vertex(Vector3(corners[v].x, known if is_nan(levels[v]) else levels[v], corners[v].z))
+	if not any:
+		return null
+	var instance := MeshInstance3D.new()
+	instance.mesh = st.commit()
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return instance
 

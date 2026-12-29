@@ -12,9 +12,11 @@ const FAR_KEEP := 300.0  # far ground tiles are freed this far past the far plan
 const RIDGE_EASE := 10.0  # seconds for the backdrop to turn from rolling hills to mountains, or back
 const ROAD_HALF_WIDTH := 3.0
 const ROAD_COLOR := Color(0.3, 0.3, 0.3)
-## Camera views, cycled with V (RideKeys) or the HUD's Camera button: [name, back, up, side, look ahead (0: at the rider)].
-const VIEWS := [["Far", 7.0, 3.0, 0.0, 25.0], ["Close-up", 3.5, 1.6, 0.0, 15.0], ["Side", 0.0, 1.4, 5.0, 0.0],
-	["First person", 0.0, 1.6, 0.0, 25.0], ["Back view", -6.0, 2.5, 0.0, 0.0], ["Helicopter", 25.0, 40.0, 0.0, 30.0]]
+## Camera views, cycled with V (RideKeys) or the HUD's Camera button: [name, back, up, side, height above
+## the rider's road it looks at]. Always at the rider, except first person, which looks FIRST_PERSON_AHEAD.
+const VIEWS := [["Far", 7.0, 3.0, 0.0, 2.5], ["Close-up", 3.5, 1.6, 0.0, 1.5], ["Side", 0.0, 1.4, 5.0, 1.0],
+	["First person", 0.0, 1.6, 0.0, 1.0], ["Back view", -6.0, 2.5, 0.0, 1.0], ["Helicopter", 25.0, 40.0, 0.0, 1.0]]
+const FIRST_PERSON_AHEAD := 25.0  # m
 const FIRST_PERSON := 3
 const LOOK_ANGLE := PI / 2.0  # the view turned fully to a side
 ## Share of the loading bar reached at the end of each build stage; props and chunks fill in between.
@@ -48,6 +50,7 @@ var _in_village := PackedByteArray()  # 1 for each sample inside a village
 var _kerb: StandardMaterial3D  # village kerbs and sidewalks
 var _heights := {}  # Vector2(sample, column offset) -> ground height, for the chunk being built: thousands of tufts and props share them
 var _road: ShaderMaterial  # shared by every chunk's road, which draws its own lines
+var _water: ShaderMaterial  # shared by every lake (Lakes)
 var _terrain: ShaderMaterial  # shared by every chunk's ground
 var _rider: RiderRig
 var _camera: Camera3D
@@ -111,6 +114,10 @@ func _ready() -> void:
 	_road.set_shader_parameter("asphalt", ROAD_COLOR)
 	_road.set_shader_parameter("grain", load("res://assets/textures/asphalt_grain.png"))
 	_road.set_shader_parameter("wear", load("res://assets/textures/road_wear.png"))
+	_water = ShaderMaterial.new()
+	_water.shader = load("res://assets/shaders/water.gdshader")
+	_water.set_shader_parameter("ripples", load("res://assets/textures/macro.png"))
+	_water.set_shader_parameter("fade_far", Graphics.current().far)
 	var names: Array = Areas.prop_names() + Scenery.VILLAGE_KINDS + ["km_marker", "grass_tuft"]
 	for k in names.size():
 		if k % PROPS_PER_FRAME == 0 and not await _step(lerpf(LOAD_SETUP, LOAD_PROPS, float(k) / names.size()), tr("Loading scenery")):
@@ -252,7 +259,7 @@ func _place(snap: bool, delta := 0.0) -> void:
 	_headlight.global_position = _rider.global_transform * Vector3(0, 2.0, 2.0)
 	var view: Array = VIEWS[_view]
 	# On the road behind (or ahead), so the eye follows bends and grades instead of cutting across them.
-	var eye: Vector3 = route.position_at(distance - view[1]) + Vector3.UP * view[2] + dir.cross(Vector3.UP) * view[3]
+	var eye: Vector3 = route.curve((distance - view[1]) / route.step) + Vector3.UP * view[2] + dir.cross(Vector3.UP) * view[3]
 	if _rival.visible:
 		var heading := route.direction_at(_rival_distance)
 		_rival.global_transform = Transform3D(Basis.looking_at(-heading),
@@ -260,7 +267,7 @@ func _place(snap: bool, delta := 0.0) -> void:
 	# Eases the offset from the rider, not the position, so a moving rider is never trailed; the same at any frame rate.
 	_cam_offset = eye - at if snap else _cam_offset.lerp(eye - at, 1.0 - exp(-10.0 * delta))
 	_camera.global_position = at + _cam_offset
-	_camera.look_at((route.position_at(distance + view[4]) if view[4] > 0.0 else at) + Vector3.UP * 1.0)
+	_camera.look_at((route.curve((distance + FIRST_PERSON_AHEAD) / route.step) if _view == FIRST_PERSON else at) + Vector3.UP * view[4])
 	_look = _look_target if snap else lerpf(_look, _look_target, 1.0 - exp(-10.0 * delta))
 	_camera.global_rotate(Vector3.UP, -_look * LOOK_ANGLE)
 	if _backdrop:
@@ -288,7 +295,7 @@ func _place(snap: bool, delta := 0.0) -> void:
 func _place_far(snap: bool) -> void:
 	for key in FarGround.keys_near(_camera.global_position, _camera.far):
 		if not _far.has(key):
-			_far[key] = FarGround.build(route, _areas, key, _terrain)
+			_far[key] = FarGround.build(route, _areas, key, _terrain, _water)
 			if _far[key]:
 				add_child(_far[key])
 			if not snap:
@@ -334,6 +341,7 @@ func _animate(delta: float) -> void:
 		_rival.update(delta, _ghost.samples.cadence[i], _rival_speed, _ghost.samples.power[i], ftp, route.grade_at(_rival_distance),
 			stopped or _rival_speed == 0.0)
 	_feel.reduce_motion = Profile.data.reduce_motion
+	_water.set_shader_parameter("flow", 0.0 if Profile.data.reduce_motion else 1.0)
 	_feel.update(delta, speed, (v.power if v.power != null else 0.0) / ftp)
 
 
@@ -356,7 +364,9 @@ func apply_time_of_day() -> void:
 	sky.set_shader_parameter("cloud_lit", look.cloud_lit)
 	sky.set_shader_parameter("cloud_shade", look.cloud_shade)
 	_env.fog_light_color = SkyPalette.fog_color(Profile.data.time_of_day)
-	_terrain.set_shader_parameter("horizon_color", look.horizon)  # the ground's outer edge fades into it
+	for ground: ShaderMaterial in [_terrain, _water]:
+		ground.set_shader_parameter("horizon_color", look.horizon)  # the ground's outer edge fades into it
+	_water.set_shader_parameter("zenith_color", look.zenith)
 	_env.fog_density = look.fog_density
 	_env.ambient_light_color = look.ambient
 	_env.ambient_light_energy = look.ambient_energy
@@ -762,6 +772,8 @@ func _place_area(chunk: Node3D, area_name: String, a: int, b: int, rng: RandomNu
 
 ## One MultiMesh of a kind of model at the transforms, if there are any; _set_detail picks its near or far mesh.
 func _add_multimesh(chunk: Node3D, kind: String, transforms: Array[Transform3D]) -> void:
+	if kind != "grass_tuft":  # thousands, all on the verge, where no lake reaches
+		transforms = transforms.filter(func(t): return Lakes.share(route, t.origin) < 0.1)
 	if transforms.is_empty():
 		return
 	var multimesh := MultiMesh.new()
@@ -824,23 +836,35 @@ func _point(i: int, offset: float) -> Vector3:
 ## Vertex indices start at base; returns the base for the next grid in the same SurfaceTool.
 func _grid(st: SurfaceTool, a: int, b: int, columns: Array, base := 0, colors := Callable()) -> int:
 	var n := columns.size()
+	var last := route.pos.size() - 1
+	var rows := Scenery.rows(route, a, b)
+	if a == 0:
+		for out in route.run(0):
+			rows.insert(0, -out)
+	if b == last:
+		for out in route.run(1):
+			rows.append(last + out)
 	var points: Array[Vector3] = []
-	for i in range(a, b + 1):
+	for row in rows:
 		for column in columns:
-			points.append(_vertex(i, column))
+			points.append(_vertex(row, column))
 	var width: float = columns[-1][0] - columns[0][0]
 	for p in points.size():
-		var i := a + p / n
+		var row := rows[p / n]
+		var i := clampi(int(row), 0, last - 1)
+		var t := clampf(row - i, 0.0, 1.0)
+		var out := maxf(-row, row - last) / Route.RUN[-1]  # past the ends the ground fades as it does to the sides
 		var u: float = (columns[p % n][0] - columns[0][0]) / width
-		st.set_uv(Vector2(u, i * route.step / width))  # square texels, continuous from chunk to chunk
+		st.set_uv(Vector2(u, row * route.step / width))  # square texels, continuous from chunk to chunk
 		# How far out, for the terrain's edge fade; none where the far ground (real terrain) carries on past the edge.
 		# And metres above the tree line, for its stones and snow.
-		st.set_uv2(Vector2(absf(columns[p % n][0]) / Terrain.COLUMNS[-1] * (1.0 - Terrain.cover(route, i)),
+		st.set_uv2(Vector2(maxf(absf(columns[p % n][0]) / Terrain.COLUMNS[-1], out) * (1.0 - Terrain.cover(route, i)),
 			Terrain.above_tree_line(route, i, points[p].y - route.pos[i].y)))
 		if colors.is_valid():
-			st.set_color(colors.call(i, columns[p % n][0]))
+			var color: Color = colors.call(i, columns[p % n][0])
+			st.set_color(color if t == 0.0 else color.lerp(colors.call(i + 1, columns[p % n][0]), t))
 		st.add_vertex(points[p])
-	for r in b - a:
+	for r in rows.size() - 1:
 		for k in n - 1:
 			var a0 := r * n + k
 			var a1 := a0 + n
@@ -853,11 +877,19 @@ func _grid(st: SurfaceTool, a: int, b: int, columns: Array, base := 0, colors :=
 	return base + points.size()
 
 
-## A column's vertex at sample i: the road and its edge follow the clamped edge, ground columns the ground height.
-func _vertex(i: int, column: Array) -> Vector3:
+## A column's vertex at a row: the road and its edge follow the clamped edge, ground columns the ground height.
+func _vertex(row: float, column: Array) -> Vector3:
 	var offset: float = column[0]
+	var end := clampf(row, 0.0, route.pos.size() - 1)
+	if row != end:
+		var beyond := route.curve(row) - route.pos[int(end)]
+		return _point(int(end), offset) + beyond + Vector3.UP * (column[1] if column.size() > 1
+			else Terrain.height(route, _areas, int(end), offset, beyond))
+	var i := int(row)
 	var height: float = column[1] if column.size() > 1 else _column_height(i, offset)
-	var at := Scenery.edge(route, i, offset) if absf(offset) <= ROAD_HALF_WIDTH else _point(i, offset)
+	if row > i and column.size() == 1:
+		height = lerpf(height, _column_height(i + 1, offset), row - i)
+	var at := Scenery.edge(route, row, offset) if absf(offset) <= ROAD_HALF_WIDTH else Scenery.point_at(route, row, offset)
 	return at + Vector3.UP * height
 
 
