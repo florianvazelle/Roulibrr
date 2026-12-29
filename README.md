@@ -31,7 +31,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 
 <br/>
 
-<img src="docs/screenshots/ride.jpg" width="820" alt="Riding a climb on the Chianti route: power, speed and cadence at the top, the climb's profile, the lap card with the route map, and the trainer card with the gear" />
+<img src="docs/screenshots/ride.jpg" width="820" alt="Riding a climb on the Chianti route: power, speed and cadence at the top, the climb's profile, the lap card with the route map, and the trainer card with the gear, behind the see-through ghost of the best ride" />
 
 
 </div>
@@ -50,7 +50,9 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 - **Route editor**: draw your own route on the real roads of a map pack
 - **Map packs** with the real terrain and roads around a route
 - **Climb bests** and an elevation profile with the route map
-- **Sprints** against a rival on route rides
+- **Sprints** against a rival, and a **ghost** of your best ride to race on a route
+- **Climb categories**, from 4 to HC, on the elevation profile
+- **Levels**, week streaks, route medals, achievements and monthly missions, which unlock new colours
 - The ride **starts on your first pedal strokes**
 - **Auto-pause** and auto-resume, and **resume after a crash** where you left off
 
@@ -76,7 +78,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 
 ### Devices
 
-- **Smart trainers** over Bluetooth FTMS, with ERG and simulation
+- **Smart trainers** over Bluetooth FTMS or Tacx's own protocol, with ERG and simulation
 - **Power meters** (Cycling Power), alongside a trainer or on their own
 - **Cadence sensors** (Cycling Speed and Cadence) and **heart rate** straps
 - **Spin-down calibration**, trainer mass and max grade
@@ -120,7 +122,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/route-editor.jpg" alt="Route editor: a 120 km route drawn on the map pack's roads from Annecy to Grenoble, with its distance, climbing and elevation profile" /><br/><sub><b>Route editor</b></sub></td>
-<td width="50%"><img src="docs/screenshots/profile.jpg" alt="Profile: the rider's name, weights, FTP, units and language" /><br/><sub><b>Profile</b></sub></td>
+<td width="50%"><img src="docs/screenshots/profile-progress.jpg" alt="Progress: the rider's level, week streak and medals, the monthly mission and the achievements" /><br/><sub><b>Progress</b></sub></td>
 </tr>
 </table>
 

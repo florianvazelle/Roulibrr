@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.4.0] - 2026-12-29
+
+### Added
+- Rider progress: levels from 1 to 20, a week streak, a medal for each route
+  you finish, 15 achievements and a mission each month. Levels and missions
+  unlock new jersey and bike colours. It's all in the new Progress tab of
+  Profile, and rides you already saved count. Rides on the simulated trainer
+  don't.
+- Race a ghost: on a route you finished before, a see-through rider replays
+  your best ride, and the lap card shows how far ahead or behind you are.
+- ERG on free rides: hold a steady power, in steps of 10 W.
+- A power meter, a cadence sensor and a trainer can be used together.
+- Older Tacx trainers that use Tacx's own Bluetooth protocol (Vortex, Flow,
+  Bushido, Genius, Neo, Neo 2, NEO 2T). Nobody has confirmed them yet.
+- Run the whole ride from a Zwift Ride, Click v2 or Play: switch ERG and finish
+  the ride too, and with a Ride or Click v2, skip or extend a workout block.
+  The ride screen shows which button does what.
+- OpenBikeControl controllers, and the BikeControl app on a phone.
+- Climb categories, from 4 to HC, on elevation graphs.
+- Find a place by name in the route editor.
+- Lakes on real terrain, from map packs.
+- Save a Bluetooth log from Devices, to report a device that misbehaves.
+
+### Changed
+- Home shows your devices, FTP and weight in one checklist card, and what is
+  left to check before you ride.
+- Virtual gears feel like real ones: the trainer pushes back like the gear you
+  chose, and the pedals turn freely when you coast. Set your bike's own
+  chainring and cog in Devices, under Riding.
+- On Zwift Ride, Click v2 and Play, some buttons that shifted now do something
+  else: Y switches ERG (on the left half of a Play, the down arrow does). On a
+  Ride or Click v2, B adds a minute to a workout block, and holding the right
+  arrow skips it.
+- New riders start at 75 % grade difficulty and a 15 % max grade. Saved
+  settings are kept.
+- Roads are cut into hillsides, with bare stones and snow high up, rounder
+  corners, and more road before the start and after the finish.
+
+### Fixed
+- Connections that could hang now end within 35 seconds, and a device that
+  stops answering is reconnected.
+- A calibration the trainer stops answering ends by itself.
+- Cadence from a power meter drops to 0 when you stop pedalling.
+- The ground could cover the road where a route passes close to itself.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

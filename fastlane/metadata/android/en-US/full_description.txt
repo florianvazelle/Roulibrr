@@ -5,22 +5,24 @@
 <li>Free rides through a 3D world with your rider on the road</li>
 <li>Real routes: Alpe d'Huez, Mont Ventoux, Lac d'Annecy and Chianti</li>
 <li>Climb bests and an elevation profile with the route map</li>
+<li>Race a ghost of your best ride on a route</li>
+<li>Levels, week streaks, route medals, achievements and monthly missions</li>
 <li>Auto-pause and auto-resume, and resume after a crash where you left off</li>
 </ul>
 
 <p><b>Workouts</b></p>
 <ul>
-<li>22 workouts, from Zone 2 to threshold and sweet spot</li>
-<li>ERG mode holds the target power for you</li>
+<li>23 workouts, from Zone 2 to threshold and sweet spot</li>
+<li>ERG mode holds the target power for you, in workouts and free rides</li>
 <li>Import .zwo, .erg, .mrc and .fit workouts</li>
 </ul>
 
 <p><b>Devices</b></p>
 <ul>
-<li>Smart trainers over Bluetooth FTMS, with ERG and simulation</li>
-<li>Power meters and heart rate straps</li>
+<li>Smart trainers over Bluetooth FTMS or Tacx's own protocol, with ERG and simulation</li>
+<li>Power meters, cadence sensors and heart rate straps</li>
 <li>Spin-down calibration, and calm reconnection when a trainer drops or sleeps</li>
-<li>Zwift Click style controllers as + and − buttons</li>
+<li>Zwift Click, Play and Ride controllers, and OpenBikeControl</li>
 <li>A demo mode with a simulated trainer</li>
 </ul>
 
