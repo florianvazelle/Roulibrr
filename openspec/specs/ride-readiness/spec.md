@@ -17,10 +17,6 @@ Home SHALL show one card at the top right with a title and two buttons: the devi
 - **WHEN** Home opens in an 800×480 window with all five kinds of device used before
 - **THEN** the card shows all five and the rider, and overlaps no other control
 
-#### Scenario: Small window with the FTP reminder
-- **WHEN** Home opens in an 800×480 window, in any language, with the FTP reminder showing
-- **THEN** the card and the reminder don't overlap
-
 #### Scenario: Medium window
 - **WHEN** Home opens in a 960×600 window
 - **THEN** the menu sits on the left and the card overlaps no other control

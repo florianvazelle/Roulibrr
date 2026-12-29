@@ -1371,9 +1371,9 @@ func _home_card() -> void:
 			for devices in [one, five]:
 				trainer.remembered = devices
 				await _card_fits(size, "%s, %s, %d device(s)" % [size, language, devices.size()])
-		for language in TranslationServer.get_loaded_locales():
-			TranslationServer.set_locale(language)
-			await _card_fits(size, "%s, %s, FTP reminder" % [size, language], true)
+	for language in TranslationServer.get_loaded_locales():
+		TranslationServer.set_locale(language)
+		await _ftp_reminder(Vector2i(593, 356), language)
 	TranslationServer.set_locale(locale)
 	trainer.backend = kept[0]
 	trainer.devices_path = kept[1]
@@ -1385,18 +1385,35 @@ func _home_card() -> void:
 		DirAccess.remove_absolute(DIR + "/" + file)
 
 
+## The FTP reminder is a modal that fits the window, and showing it counts as an answer.
+func _ftp_reminder(size: Vector2i, language: String) -> void:
+	var profile := root.get_node("Profile")
+	DirAccess.remove_absolute(profile.nudge_path)
+	profile.data.ftp_w = 200
+	var viewport := SubViewport.new()
+	viewport.size = size
+	root.add_child(viewport)
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	viewport.add_child(menu)
+	menu._ftp_modal(2)
+	for i in 30:
+		await process_frame
+	var modals := menu.get_children().filter(func(n): return n is UI.Modal)
+	check(modals.size() == 1 and Rect2(Vector2.ZERO, size).encloses(modals[0].card.get_global_rect()), "the FTP reminder fits at %s, %s" % [size, language])
+	check(modals.size() == 1 and tr("Your FTP is still the default") in _card_texts(modals[0]), "it says why, in %s" % language)
+	check(not profile.ftp_nudge_due(6) and profile.ftp_nudge_due(7), "then it waits for 5 more rides")
+	viewport.free()
+
+
 ## The card is in the window and clear of every button, the wordmark and the tagline. The bottom buttons over the small
 ## French menu are an older problem, so only the card is looked at.
-func _card_fits(size: Vector2i, what: String, reminder := false) -> void:
+func _card_fits(size: Vector2i, what: String) -> void:
 	var viewport := SubViewport.new()
 	viewport.size = size
 	root.add_child(viewport)
 	load("res://scenes/main_menu.gd").set("_asked", true)
 	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
 	viewport.add_child(menu)
-	if reminder:
-		menu._ftp_nudge(menu._menu, 2)
-		menu._fit()
 	for i in 5:
 		await process_frame
 	var card: Rect2 = menu._card.get_global_rect()

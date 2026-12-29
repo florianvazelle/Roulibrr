@@ -13,7 +13,6 @@ var _title_hovered := false
 var _tagline: Label
 var _corner_bottom: HBoxContainer
 var _hints: HBoxContainer
-var _nudge: VBoxContainer  # the FTP reminder, or null
 var _card: PanelContainer  # the checklist, top right
 var _card_title: HBoxContainer
 var _devices: Button
@@ -80,8 +79,6 @@ func _ready() -> void:
 	_tagline = UI.label(_menu, "Indoor cycling, fully offline.", "MutedLabel")
 	_tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var saved := RideHistory.list().size()
-	if Profile.ftp_nudge_due(saved) and FirstRunTour.step != "ftp":
-		_ftp_nudge(_menu, saved)
 	UI.menu_button(_menu, "Ride", UI.go.bind(get_tree(), "free_ride"), true)
 	UI.menu_button(_menu, "Workouts", UI.go.bind(get_tree(), "workouts_screen"), false, str(WorkoutLibrary.entries().size()))
 	UI.menu_button(_menu, "Routes", UI.go.bind(get_tree(), "routes_screen"), false, str(RouteLibrary.list().size()))
@@ -109,13 +106,15 @@ func _ready() -> void:
 	_rolled = true
 	if Graphics.install_hint_due():
 		_install_hint()
-	if Profile.reset_message:
+	var reset := Profile.reset_message != ""
+	if reset:
 		UI.modal(self, "Profile reset", Profile.reset_message).add_button("OK", "primary", Callable())
 		Profile.reset_message = ""
-	if Recorder.has_unfinished():
+	var unfinished := Recorder.has_unfinished()
+	if unfinished:
 		_offer_recovery()
-	if FirstRunTour.step == "ftp":
-		_ftp_step(saved)
+	if FirstRunTour.step == "ftp" or (Profile.ftp_nudge_due(saved) and not reset and not unfinished):  # one modal at a time
+		_ftp_modal(saved)
 
 
 func _hover_title(on: bool) -> void:
@@ -155,19 +154,12 @@ func _fit() -> void:
 	var gutter := 16.0 if compact else 24.0
 	for letter in _wordmark.get_children():
 		letter.add_theme_font_size_override("font_size", 40 if compact else 76)
-	_wordmark.visible = not (compact and _nudge)  # the reminder needs its room
 	_tagline.visible = not compact
 	_menu.add_theme_constant_override("separation", 6 if compact else 10)
 	for b in _menu.get_children():
 		if b is Button:
 			b.custom_minimum_size.y = UI.MIN_TOUCH if compact else 58.0
 			b.add_theme_font_size_override("font_size", 22 if compact else 28)
-	if _nudge:
-		_nudge.get_child(0).add_theme_font_size_override("font_size", 13 if compact else 16)
-		for b in _nudge.get_child(1).get_children():
-			b.theme_type_variation = "HudButton" if compact else ""
-			b.custom_minimum_size.x = 0.0 if compact else UI.MIN_TOUCH * 2.0
-			b.add_theme_font_size_override("font_size", 14 if compact else 19)
 	var width := 240.0 if compact else 400.0
 	var beside := size.x < CENTRED_WIDTH
 	if beside:
@@ -189,37 +181,17 @@ func _centre_menu() -> void:
 	_menu.position.y = (size.y - _menu.get_combined_minimum_size().y) / 2.0
 
 
-## "Your FTP is still the default" with Ramp test and Later; either answer hides it for 5 more rides.
-func _ftp_nudge(parent: Control, saved: int) -> void:
-	var card := UI.card(parent)
-	var edge := UI.box(Color(UI.C.panel, 0.92), UI.NONE, UI.RADIUS, 11, 0.0, true)
-	edge.border_color = UI.C.accent  # a yellow edge: it points at a choice, but isn't the screen's main action
-	edge.border_width_left = 4
-	card.get_parent().add_theme_stylebox_override("panel", edge)
-	_nudge = card
-	UI.label(card, "Your FTP is still the default").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var buttons := HFlowContainer.new()  # wraps, so long languages don't widen the small menu under the checklist
-	buttons.add_theme_constant_override("h_separation", 4)
-	card.add_child(buttons)
-	UI.button(buttons, "Ramp test (20 min)", func():
-		Profile.ftp_nudge_answered(saved)
-		WorkoutLibrary.select_template("ramp-test")
-		UI.go(get_tree(), "free_ride"))
-	UI.button(buttons, "Later", func():
-		Profile.ftp_nudge_answered(saved)
-		UI.fade_visible(card.get_parent(), false)
-		_nudge = null
-		_fit())  # also the checklist: the third answer settles the FTP
-
-
-## The tour's last step: the ramp test or Later. It ends the tour, and counts as an answer to the FTP card.
-func _ftp_step(saved: int) -> void:
+## The ramp test or Later: the tour's last step, then a reminder while the FTP is the default. Showing it counts as an
+## answer, so Esc is Later too, and it stays away for 5 more rides.
+func _ftp_modal(saved: int) -> void:
+	var note := FirstRunTour.progress("ftp") if FirstRunTour.step == "ftp" else tr("Your FTP is still the default")
 	FirstRunTour.step = ""
 	Profile.ftp_nudge_answered(saved)
+	_fill_card()  # the third answer settles the FTP
 	var m := UI.modal(self, "Measure your FTP", "Your FTP sets your training zones. A 20-minute ramp test measures it; you can take it later from Workouts.")
-	var step := UI.label(m.body, "", "MutedLabel")
-	step.text = FirstRunTour.progress("ftp")
-	m.body.move_child(step, 0)
+	var line := UI.label(m.body, "", "MutedLabel")
+	line.text = note
+	m.body.move_child(line, 0)
 	m.add_button("Later", "normal", Callable())
 	m.add_button("Ramp test (20 min)", "primary", func():
 		WorkoutLibrary.select_template("ramp-test")

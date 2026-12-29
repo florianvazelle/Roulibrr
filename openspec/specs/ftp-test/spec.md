@@ -46,7 +46,7 @@ The FTP result card SHALL offer "Use as FTP", which saves the estimate as the pr
 - **THEN** the profile FTP is unchanged
 
 ### Requirement: Default FTP nudge
-Home SHALL show "Your FTP is still the default" with "Ramp test (20 min)" and "Later" when the profile FTP equals the default and at least 2 rides are saved. "Ramp test (20 min)" SHALL start the ramp test with its default settings. Either button SHALL hide the nudge until 5 more rides are saved; after 3 answers it SHALL not come back, and never once the FTP differs from the default.
+Home SHALL open with a dialog saying "Your FTP is still the default", with "Ramp test (20 min)" and "Later", when the profile FTP equals the default and at least 2 rides are saved. "Ramp test (20 min)" SHALL start the ramp test with its default settings. Either button, or Esc, SHALL hide the nudge until 5 more rides are saved; after 3 answers it SHALL not come back, and never once the FTP differs from the default. It SHALL wait for a later visit to Home when another dialog is already open there.
 
 #### Scenario: Second ride saved
 - **GIVEN** the profile FTP is 200 W and 2 rides are saved
