@@ -3,9 +3,12 @@ class_name RouteLibrary
 
 const BUNDLED_DIR := "res://data/routes"
 const OUTLINE_POINTS := 40
+const TABS := ["Favourites", "My routes", "Library"]
 const CREDIT := "Bundled routes © OpenStreetMap contributors (ODbL), routed with BRouter, elevation from SRTM."
 
 static var import_dir := "user://routes"
+## The active rider's favourite route ids; the routes themselves are shared by every profile.
+static var favorites_path := "user://route_favorites.json"
 ## The route for the next free ride, or null.
 static var selected: Route = null
 ## Its id, remembered so an interrupted ride can continue on it; "" for a generated road.
@@ -23,9 +26,37 @@ static func list() -> Array:
 				if route:
 					_bundled.append(_summary(file.get_basename(), route, true))
 	var all := _bundled + _index()
+	var starred := _favorites()
 	for e in all:
+		e.favorite = e.id in starred
 		e.real_terrain = e.has("start") and RidePacks.covers(e.start[0], e.start[1])
 	return all
+
+
+## As many as list() gives, without reading every bundled GPX: the main menu shows it at startup.
+static func count() -> int:
+	return Array(DirAccess.get_files_at(BUNDLED_DIR)).filter(func(f): return f.ends_with(".gpx")).size() + _index().size()
+
+
+## tab is one of TABS; My routes holds the imported and drawn ones. Favourites come first, the rest keep their order.
+static func in_tab(routes: Array, tab: String) -> Array:
+	var starred := routes.filter(func(e): return e.favorite)
+	if tab == "Favourites":
+		return starred
+	return (starred + routes.filter(func(e): return not e.favorite)).filter(func(e): return e.bundled == (tab == "Library"))
+
+
+static func set_favorite(id: String, favorite: bool) -> void:
+	var ids := _favorites()
+	ids.erase(id)
+	if favorite:
+		ids.append(id)
+	JsonFile.write(favorites_path, ids)
+
+
+static func _favorites() -> Array:
+	var ids = JsonFile.read(favorites_path)
+	return ids if ids is Array else []
 
 
 ## Elevation missing from the GPX comes from the map packs, and their tiles along the route are read now.
@@ -132,6 +163,8 @@ static func delete(id: String) -> void:
 	_outlines.erase(id)
 	DirAccess.remove_absolute(import_dir.path_join(id + ".gpx"))
 	JsonFile.write(import_dir.path_join("index.json"), _index().filter(func(e): return e.id != id))
+	if id in _favorites():
+		set_favorite(id, false)
 
 
 static func _index() -> Array:

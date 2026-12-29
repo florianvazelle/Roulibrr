@@ -8,8 +8,7 @@ const MAX_TSS := [["Any TSS", INF], ["TSS up to 50", 50], ["TSS up to 75", 75], 
 
 var _search: LineEdit
 var _tab := "Library"
-var _tabs: HBoxContainer  # the band tabs, whose text carries each tab's count
-var _tab_menu: OptionButton  # small windows: the tabs as a dropdown, the band has no room for them
+var _tabs: Control  # their text carries each tab's count
 var _goals := ["All goals"]
 var _goal: OptionButton
 var _length: OptionButton
@@ -45,53 +44,22 @@ func _ready() -> void:
 	subtitle.visible = not compact
 	UI.button(top, "New workout", _edit.bind({"name": tr("My workout"), "segments": []}))
 	UI.button(top, "Import workout", func(): FilePicker.open_bytes(self, WorkoutImport.EXTENSIONS, _preview))
-	var split := BoxContainer.new()  # list beside details; small windows stack them (an HBoxContainer can't turn)
-	split.vertical = compact
-	split.size_flags_horizontal = SIZE_EXPAND_FILL
-	split.size_flags_vertical = SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 16)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 8)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 0 if compact else 470
-	_details = VBoxContainer.new()
-	_details.size_flags_horizontal = SIZE_EXPAND_FILL
-	_details.add_theme_constant_override("separation", 10)
-	if compact:  # one scroll for both: a scroll inside another one would collapse
-		_page_scroll = _scroll(box)
-		_page_scroll.add_child(split)
-		split.add_child(left)
-		split.add_child(panel)
-		panel.add_child(_details)
-	else:  # the filters and list scroll together; the whole detail, Save as mine included, scrolls on its own
-		box.add_child(split)
-		_scroll(split).add_child(left)
-		split.add_child(panel)
-		_scroll(panel).add_child(_details)
-	_build_filters(left, band, compact)
+	var split := UI.split(box, compact)  # the filters scroll with the list, Save as mine with the details
+	_details = split.details
+	_page_scroll = split.page_scroll
+	_build_filters(split.left, band, compact)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
-	left.add_child(_list)
+	split.left.add_child(_list)
 	_start = UI.footer(box, UI.go.bind(get_tree(), "main_menu"), "Start workout", _ride).get_node("Main")
 	var back_to := WorkoutLibrary.entries().filter(func(e): return e.id == open_id)
 	open_id = ""
 	if back_to.is_empty():
 		_open_first()
 	else:
-		_pick_tab(WorkoutLibrary.TABS.find("My workouts"))
+		_pick_tab("My workouts")
 		_open(back_to[0])
-
-
-func _scroll(parent: Control) -> ScrollContainer:
-	var area := ScrollContainer.new()
-	area.size_flags_horizontal = SIZE_EXPAND_FILL
-	area.size_flags_vertical = SIZE_EXPAND_FILL
-	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	area.follow_focus = true  # arrow keys bring the focused row into view
-	parent.add_child(area)
-	return area
 
 
 ## Opens the first workout of the current tab, or leaves the detail panel empty.
@@ -110,18 +78,7 @@ func _open_first() -> void:
 ## The tabs (in the band, or a dropdown in small windows), the search, goal and length, then More filters,
 ## which holds race, effort, TSS and sort so the list stays near the top.
 func _build_filters(parent: Control, band: HBoxContainer, compact: bool) -> void:
-	if compact:
-		_tab_menu = _options(parent, WorkoutLibrary.TABS)
-		_tab_menu.selected = WorkoutLibrary.TABS.find(_tab)
-		_tab_menu.item_selected.connect(_pick_tab)
-	else:
-		var heading: Label = band.get_child(0)
-		heading.size_flags_horizontal = SIZE_FILL  # the tabs follow the title
-		heading.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-		heading.clip_text = false
-		_tabs = UI.band_tabs(band, WorkoutLibrary.TABS.map(func(t): return [t, t]), _tab, func(t):
-			_pick_tab(WorkoutLibrary.TABS.find(t)))
-		band.move_child(_tabs, 1)
+	_tabs = UI.library_tabs(band, parent, compact, WorkoutLibrary.TABS, _tab, _pick_tab)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search by name or goal"
 	_search.right_icon = load("res://assets/ui/icons/search.svg")
@@ -167,12 +124,9 @@ func _options(parent: Control, items: Array) -> OptionButton:
 	return node
 
 
-func _pick_tab(index: int) -> void:
-	_tab = WorkoutLibrary.TABS[index]
-	if _tabs:
-		UI.select_segment(_tabs, _tab)
-	else:
-		_tab_menu.selected = index
+func _pick_tab(tab: String) -> void:
+	_tab = tab
+	UI.show_tab(_tabs, WorkoutLibrary.TABS, tab)
 	_refresh_list()
 
 
@@ -184,10 +138,7 @@ func _reset() -> void:
 
 
 func _refresh_list() -> void:
-	var focused := get_viewport().gui_get_focus_owner()
-	var kept: Control = null  # the row (or star) the keyboard was on, found again after the rebuild
-	if focused and _list.is_ancestor_of(focused):
-		kept = focused if focused.has_meta("workout") else focused.get_parent().get_parent()
+	var kept := UI.kept_row(_list)
 	for child in _list.get_children():
 		child.queue_free()
 	var f := {"search": _search.text, "min_minutes": LENGTHS[_length.selected][1], "max_minutes": LENGTHS[_length.selected][2],
@@ -199,12 +150,7 @@ func _refresh_list() -> void:
 	if _effort.selected > 0:
 		f.effort = WorkoutLibrary.EFFORTS[_effort.selected - 1]
 	var all := WorkoutLibrary.entries()
-	for i in WorkoutLibrary.TABS.size():  # counts ignore the filters
-		var text := "%s %d" % [tr(WorkoutLibrary.TABS[i]), WorkoutLibrary.in_tab(all, WorkoutLibrary.TABS[i]).size()]
-		if _tabs:
-			UI.caps(_tabs.get_child(i), text)
-		else:
-			_tab_menu.set_item_text(i, text)
+	UI.tab_counts(_tabs, WorkoutLibrary.TABS, WorkoutLibrary.TABS.map(func(t): return WorkoutLibrary.in_tab(all, t).size()))  # without the filters
 	var hidden := [_race, _effort, _tss, _sort].filter(func(o): return o.selected > 0).size()
 	UI.caps(_more, (tr("More filters") if _more_box.visible or hidden == 0 else tr("More filters (%d)") % hidden))
 	var in_tab := WorkoutLibrary.in_tab(all, _tab)
@@ -219,39 +165,19 @@ func _refresh_list() -> void:
 		UI.label(_list, "No workout matches these filters.", "MutedLabel")
 	for e in list:
 		_row(e)
-	if kept:
-		for row in _list.get_children():
-			if row.has_meta("workout") and row.get_meta("workout") == kept.get_meta("workout") and not row.is_queued_for_deletion():
-				(row if focused == kept else row.get_node(row.focus_neighbor_right)).grab_focus()
+	UI.refocus_row(_list, kept)
 
 
-## A whole-row button: name, goal · length · TSS, a mini chart, and the favourite star.
+## Name, goal · length · TSS, a mini chart, and the favourite star.
 func _row(e: Dictionary) -> void:
-	var row := Button.new()
-	row.custom_minimum_size.y = 62
-	row.focus_mode = FOCUS_NONE
-	row.set_meta("workout", e.name)
-	row.pressed.connect(func():
-		_open(e)
-		if _page_scroll:  # small windows: the details sit under the list, so go down to them
-			(func(): _page_scroll.scroll_vertical = int(_details.get_parent().position.y)).call_deferred())
-	var selected: bool = e.id == _entry.get("id")
-	row.theme_type_variation = "SelectedRow" if selected else "ListRow"
-	_list.add_child(row)
-	UI._menu_focus(row)
-	var line := UI.row(row, 12)
-	line.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
-	line.mouse_filter = MOUSE_FILTER_IGNORE
-	var names := VBoxContainer.new()
-	names.size_flags_horizontal = SIZE_EXPAND_FILL
-	names.mouse_filter = MOUSE_FILTER_IGNORE
-	line.add_child(names)
-	var title := UI.label(names, e.name)
-	title.add_theme_font_override("font", UI.font(UI.TEXT_BOLD_FONT))
-	var info := UI.label(names, "%s · %s · %d TSS" % [tr(e.goal), _minutes(e.duration), e.tss], "MutedLabel")
-	if selected:
-		title.add_theme_color_override("font_color", UI.C.on_accent)
-		info.add_theme_color_override("font_color", Color(UI.C.on_accent, 0.7))
+	var line := UI.library_row(_list, e.id, e.name, "%s · %s · %d TSS" % [tr(e.goal), _minutes(e.duration), e.tss],
+		e.id == _entry.get("id"), e.favorite, func():
+			_open(e)
+			if _page_scroll:  # small windows: the details sit under the list, so go down to them
+				(func(): _page_scroll.scroll_vertical = int(_details.get_parent().position.y)).call_deferred(),
+		func(on):
+			WorkoutLibrary.set_favorite(e.id, on)
+			_refresh_list())
 	if not UI.is_compact(get_viewport().get_visible_rect().size):
 		var mini := WorkoutGraph.new()
 		mini.labels = false
@@ -260,17 +186,7 @@ func _row(e: Dictionary) -> void:
 		mini.segments = WorkoutLibrary.segments(e)
 		mini.mouse_filter = MOUSE_FILTER_IGNORE
 		line.add_child(mini)
-	var star := StarButton.new()
-	star.button_pressed = e.favorite
-	star.toggled.connect(func(on):
-		WorkoutLibrary.set_favorite(e.id, on)
-		_refresh_list())
-	line.add_child(star)
-	UI._menu_focus(star)  # Right from a row reaches its star, Left goes back
-	row.focus_neighbor_right = row.get_path_to(star)
-	star.focus_neighbor_left = star.get_path_to(row)
-	for label in names.get_children():
-		label.mouse_filter = MOUSE_FILTER_IGNORE
+		line.move_child(mini, -2)
 
 
 func _open(entry: Dictionary) -> void:
@@ -411,7 +327,7 @@ func _preview(file_name: String, bytes: PackedByteArray) -> void:
 	m.add_button("Cancel", "normal", Callable())
 	m.add_button("Save workout", "primary", func():
 		var id := WorkoutLibrary.save_import(name_edit.text.strip_edges() if name_edit.text.strip_edges() else r.name, r.segments)
-		_pick_tab(WorkoutLibrary.TABS.find("My workouts"))
+		_pick_tab("My workouts")
 		_open(WorkoutLibrary.entries().filter(func(e): return e.id == id)[0]))
 
 

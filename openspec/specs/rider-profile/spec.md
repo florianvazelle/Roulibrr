@@ -68,7 +68,7 @@ The system SHALL store all values in metric units and display weight in kg or lb
 - **THEN** the weight is displayed as 165.3 lb and the stored value is still 75 kg
 
 ### Requirement: Per-profile data
-Each profile SHALL have its own rider fields (weight, FTP, max heart rate, units, language, time of day), FTP test reminder, ride history, unfinished-ride recovery, climb bests, workout favourites and imported workouts, sound volumes and mute, and ride-feel settings (grade difficulty, virtual shifting, trainer rider-plus-bike weight, maximum grade). Remembered Bluetooth devices and imported routes SHALL be shared by all profiles.
+Each profile SHALL have its own rider fields (weight, FTP, max heart rate, units, language, time of day), FTP test reminder, ride history, unfinished-ride recovery, climb bests, workout favourites and imported workouts, route favourites, sound volumes and mute, and ride-feel settings (grade difficulty, virtual shifting, trainer rider-plus-bike weight, maximum grade). Remembered Bluetooth devices and imported and drawn routes SHALL be shared by all profiles.
 
 #### Scenario: Separate history
 - **GIVEN** profile "Anna" has 3 saved rides and profile "Ben" has none
@@ -89,6 +89,11 @@ Each profile SHALL have its own rider fields (weight, FTP, max heart rate, units
 - **GIVEN** the app closed during Anna's ride
 - **WHEN** the app starts and Ben is picked
 - **THEN** no recovery is offered, and it is offered when Anna becomes active
+
+#### Scenario: Route favourites are separate
+- **GIVEN** Anna imported a route and starred it
+- **WHEN** the user switches to Ben and opens the routes screen
+- **THEN** the route is listed in My routes without a star, and switching back to Anna shows it starred
 
 ### Requirement: Choosing the active profile
 When 2 or more profiles exist, the app SHALL open on a "Who's riding?" screen listing every profile by name; picking one makes it active and opens Home. With one profile the app SHALL open on Home, except on the first launch, where the first-run tour opens "Who's riding?" whatever the number of profiles. Home SHALL show a square tile in the rider's colour, in the style of the "Who's riding?" tiles, with the active profile's initials in every window size. The tile SHALL be part of Home's checklist card. Hovering it SHALL show the full name, and pressing it SHALL open the profile screen, whose Switch rider button SHALL open "Who's riding?".

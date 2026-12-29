@@ -81,7 +81,7 @@ func _ready() -> void:
 	var saved := RideHistory.list().size()
 	UI.menu_button(_menu, "Ride", UI.go.bind(get_tree(), "free_ride"), true)
 	UI.menu_button(_menu, "Workouts", UI.go.bind(get_tree(), "workouts_screen"), false, str(WorkoutLibrary.entries().size()))
-	UI.menu_button(_menu, "Routes", UI.go.bind(get_tree(), "routes_screen"), false, str(RouteLibrary.list().size()))
+	UI.menu_button(_menu, "Routes", UI.go.bind(get_tree(), "routes_screen"), false, str(RouteLibrary.count()))
 	UI.menu_button(_menu, "History", UI.go.bind(get_tree(), "history_screen"), false, str(saved))
 	UI.menu_button(_menu, "My rider", UI.go.bind(get_tree(), "my_rider"))
 	_checklist()

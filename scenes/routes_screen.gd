@@ -1,81 +1,107 @@
 class_name RoutesScreen
 extends Control
-## Bundled, imported and drawn routes, GPX import, the route editor, map packs (real terrain), and the start of a
-## free ride.
+## Bundled, imported and drawn routes beside a preview of the selected one, GPX import, the route editor, map packs
+## (real terrain), and the start of a free ride. Laid out like the workouts screen.
 
 ## The route to select when the screen opens, set by the route editor; "" for the first.
 static var open_id := ""
+## The map pack's big roads and towns for the preview's map: 0.6 s to load, so kept until a ride or a pack change.
+static var _roads: RouteDraft
 
+var _tab := "Library"
+var _tabs: Control  # their text carries each tab's count
 var _list: VBoxContainer
+var _details: VBoxContainer
+var _page_scroll: ScrollContainer  # small windows: one scroll for the list and the preview under it
 var _draw: Button  # New route: enabled once a pack with roads is installed
-var _selected := ""  # the route the footer's Ride starts
+var _start: Button
+var _entry := {}  # the selected route, as RouteLibrary.list() gives it
+var _route: Route  # the same one loaded, or null when it can't be read
+var _map_box: MarginContainer  # holds the preview's map
 
 
 func _ready() -> void:
-	var box := UI.screen(self, "Routes")
-	var head := BoxContainer.new()  # the intro beside the buttons; small windows put it above them
-	head.vertical = UI.is_compact(get_viewport().get_visible_rect().size)
-	head.add_theme_constant_override("separation", 6 if head.vertical else 12)
-	box.add_child(head)
-	var intro := UI.label(head, "Real roads with their real gradient. Bring your own as a GPX file.", "MutedLabel")
+	var compact := UI.is_compact(get_viewport().get_visible_rect().size)
+	var box := UI.screen(self, "Routes", true, 1200.0)  # a list beside a preview needs the room
+	var band: HBoxContainer = box.get_child(0).get_child(0)
+	var top := UI.row(box)
+	var intro := UI.label(top, "Real roads with their real gradient. Bring your own as a GPX file.", "MutedLabel")
 	intro.size_flags_horizontal = SIZE_EXPAND_FILL
 	intro.size_flags_vertical = SIZE_SHRINK_CENTER
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var top := UI.row(head)
+	intro.visible = not compact
 	if not OS.has_feature("web"):  # packs are hundreds of MB: not in browser storage for now
 		_draw = UI.button(top, "New route", func(): _edit(""))
 	UI.button(top, "Import GPX", func(): FilePicker.open_text(self, "gpx", _on_file))
 	if not OS.has_feature("web"):
 		UI.button(top, "Import map pack", func(): FilePicker.open_path(self, "ridepack", _on_pack))
-	_list = UI.scroll(box, 6)
-	_selected = open_id
+	var split := UI.split(box, compact)
+	_details = split.details
+	_page_scroll = split.page_scroll
+	_tabs = UI.library_tabs(band, split.left, compact, RouteLibrary.TABS, _tab, _pick_tab)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	split.left.add_child(_list)
+	_start = UI.footer(box, UI.go.bind(get_tree(), "main_menu"), "Ride", _ride).get_node("Main")
+	var back_to := open_id
 	open_id = ""
-	UI.footer(box, UI.go.bind(get_tree(), "main_menu"), "Ride", func(): _ride(_selected))
-	_refresh()
+	if RouteLibrary.list().any(func(e): return e.id == back_to):
+		_tab = "My routes"
+		UI.show_tab(_tabs, RouteLibrary.TABS, _tab)
+	_open_id(back_to)
 
 
-## One row per route; pressing a row selects it, pressing the selected row rides it.
-func _refresh() -> void:
+func _pick_tab(tab: String) -> void:
+	_tab = tab
+	UI.show_tab(_tabs, RouteLibrary.TABS, tab)
+	_refresh_list()
+
+
+## Opens a route by id, read again from the library; the first of the tab when it is gone.
+func _open_id(id: String) -> void:
+	var all := RouteLibrary.list()
+	var found := all.filter(func(e): return e.id == id) + RouteLibrary.in_tab(all, _tab)
+	_open(found[0] if found else {})
+
+
+func _refresh_list() -> void:
+	var kept := UI.kept_row(_list)
 	for child in _list.get_children():
 		child.queue_free()
 	if _draw:  # a pack was imported or deleted
 		_draw.disabled = not RouteDraft.available()
 		_draw.tooltip_text = tr("Install a map pack with roads to draw routes. Older packs must be rebuilt.") \
 			if _draw.disabled else ""
-	var routes := RouteLibrary.list()
-	if routes.filter(func(e): return e.id == _selected).is_empty():
-		_selected = routes[0].id if routes else ""
+	var all := RouteLibrary.list()
+	UI.tab_counts(_tabs, RouteLibrary.TABS, RouteLibrary.TABS.map(func(t): return RouteLibrary.in_tab(all, t).size()))
+	var routes := RouteLibrary.in_tab(all, _tab)
+	if routes.is_empty():
+		var empty := UI.label(_list, "Routes you import or draw are kept here.", "MutedLabel")
+		if _tab == "Favourites":
+			empty.text = "Star a route to keep it here."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for e in routes:
-		var detail := tr("%s · %d m climbing") % [Profile.format_distance(e.distance), roundi(e.ascent)]
-		var on: bool = e.id == _selected
-		var line: HBoxContainer = UI.list_row(_list, e.name, detail, func():
-			if _selected == e.id:
-				_ride(e.id)
-			else:
-				_selected = e.id
-				_refresh(), on).get_child(0)
-		if e.real_terrain:
-			_mark(line, "mountain", tr("real terrain"), on)
-		if e.bundled:
-			_mark(line, "box", tr("bundled"), on)
-		elif e.has("drawn"):
-			_mark(line, "pencil", tr("drawn"), on)
-		else:
-			_mark(line, "import", tr("imported"), on)
-		if not e.has_elevation:
-			var flat := UI.status(line, "No elevation data: ridden flat", "warn")
-			flat.size_flags_vertical = SIZE_SHRINK_CENTER
-			if on:
-				flat.add_theme_color_override("font_color", UI.C.on_accent)
-			line.move_child(flat, 1)
-		if e.has("drawn") and RouteDraft.available():
-			var edit := UI.button(line, "Edit", _edit.bind(e.id))
-			edit.mouse_filter = MOUSE_FILTER_STOP
-		if not e.bundled:
-			var delete := UI.button(line, "Delete", func(): UI.confirm(self, tr("Delete %s?") % e.name, "Delete", func():
-				RouteLibrary.delete(e.id)
-				_refresh()))
-			delete.mouse_filter = MOUSE_FILTER_STOP  # inside the row, it takes its own clicks
+		_row(e)
+	if _tab == "My routes":
+		_pack_rows()
+	UI.refocus_row(_list, kept)
+
+
+## Name, distance · climbing, and the favourite star.
+func _row(e: Dictionary) -> void:
+	var on: bool = e.id == _entry.get("id")
+	UI.library_row(_list, e.id, e.name, tr("%s · %d m climbing") % [Profile.format_distance(e.distance), roundi(e.ascent)],
+		on, e.favorite, func():
+			_open(e)
+			if _page_scroll:  # small windows: the preview sits under the list, so go down to it
+				(func(): _page_scroll.scroll_vertical = int(_details.get_parent().position.y)).call_deferred(),
+		func(starred):
+			RouteLibrary.set_favorite(e.id, starred)
+			_refresh_list())
+
+
+func _pack_rows() -> void:
 	var packs := RidePacks.list()
 	if packs:
 		UI.section(_list, "Map packs")
@@ -86,21 +112,88 @@ func _refresh() -> void:
 		var line: HBoxContainer = UI.list_row(_list, p.name, detail, func(): pass, false).get_child(0)
 		var delete := UI.button(line, "Delete", func(): UI.confirm(self, tr("Delete %s?") % p.name, "Delete", func():
 			RidePacks.delete(p.id)
-			_refresh()))
-		delete.mouse_filter = MOUSE_FILTER_STOP
-	# At the end of the list, not fixed below it: with pack credits it is 4 lines, too many for a small window.
-	var credit := UI.label(_list, RouteLibrary.CREDIT, "MutedLabel")
-	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	credit.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED  # pack credits are kept as written
-	credit.text = "\n".join([tr(RouteLibrary.CREDIT)] + RidePacks.credits())
+			_roads = null
+			_open_id(_entry.get("id", ""))))  # its elevation may have come from the pack
+		delete.mouse_filter = MOUSE_FILTER_STOP  # inside the row, it takes its own clicks
 
 
-## An icon for one property of a route, named on hover and to screen readers. Clicks still reach the row.
-func _mark(line: HBoxContainer, icon_name: String, tip: String, on: bool) -> void:
-	var mark := UI.icon(line, icon_name, Color(UI.C.on_accent, 0.7) if on else UI.C.muted, 20)
-	mark.tooltip_text = tip
-	mark.accessibility_name = tip
-	mark.mouse_filter = MOUSE_FILTER_PASS
+## Shows a route in the preview and makes it the one Ride starts; {} empties the preview.
+func _open(entry: Dictionary) -> void:
+	_entry = entry
+	_route = RouteLibrary.load_route(entry.id) if entry else null
+	_start.disabled = _route == null
+	for child in _details.get_children():
+		child.queue_free()
+	_refresh_list()
+	if entry.is_empty():
+		return
+	var head := UI.row(_details, 8)  # the name beside its buttons, so the preview fits without scrolling
+	var title := UI.label(head, entry.name, "SectionLabel")
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.clip_text = true
+	title.tooltip_text = entry.name
+	title.mouse_filter = MOUSE_FILTER_PASS
+	if entry.has("drawn") and RouteDraft.available():
+		UI.button(head, "Edit", _edit.bind(entry.id))
+	if not entry.bundled:
+		UI.button(head, "Delete", func(): UI.confirm(self, tr("Delete %s?") % entry.name, "Delete", func():
+			RouteLibrary.delete(entry.id)
+			_open_id("")))
+	if _route == null:
+		UI.status(_details, "This route can't be read.", "error").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return
+	if not _route.has_elevation:
+		UI.status(_details, "No elevation data: ridden flat", "warn").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var stats := UI.row(_details, 32)
+	UI.metric(stats, "Distance", "").set_value(Profile.format_distance(_route.distance))
+	UI.metric(stats, "Climbing", "m").set_value(str(roundi(_route.ascent)))
+	_map_box = MarginContainer.new()
+	_map_box.custom_minimum_size.y = 180 if _page_scroll else 60
+	_map_box.size_flags_vertical = SIZE_EXPAND_FILL  # the height the rest leaves
+	_details.add_child(_map_box)
+	if _route.has_elevation:
+		var profile := ElevationProfile.new()
+		profile.custom_minimum_size.y = 100
+		profile.show_scale = true
+		profile.miles = Profile.data.units == "imperial"
+		profile.route = _route
+		_details.add_child(profile)
+	_fill_map()
+	if _roads == null and _on_road_pack():  # after the screen is shown, with the plain shape meanwhile
+		get_tree().create_timer(UI.SLOW).timeout.connect(_load_roads)
+
+
+## Whether the pack with roads covers the start of the open route.
+func _on_road_pack() -> bool:
+	return _entry.has("start") and RouteDraft.available() \
+		and RidePacks.tile_name(_entry.start[0], _entry.start[1]) in RidePacks.road_pack().tiles
+
+
+func _load_roads() -> void:
+	if _roads == null and _on_road_pack():
+		_roads = RouteDraft.new()
+		_roads.open()
+		_fill_map()
+
+
+## The route on the map pack's relief, big roads and towns, or its shape alone without a pack there.
+func _fill_map() -> void:
+	if _route == null:
+		return
+	for child in _map_box.get_children():
+		child.queue_free()
+	if _roads and _on_road_pack():
+		var map := RouteDrawMap.new()
+		map.custom_minimum_size = Vector2.ZERO
+		_map_box.add_child(map)
+		map.show_route(_roads, _route)
+	else:
+		var shape := RouteMap.new()
+		shape.custom_minimum_size = Vector2.ZERO
+		shape.route = _route
+		_map_box.add_child(shape)
 
 
 func _edit(id: String) -> void:
@@ -109,21 +202,24 @@ func _edit(id: String) -> void:
 
 
 func _on_pack(file_name: String, path: String) -> void:
-	Notify.result(RidePacks.import(path, file_name))
-	_refresh()
+	var result := RidePacks.import(path, file_name)
+	Notify.result(result)
+	if result.ok:
+		_roads = null
+		_pick_tab("My routes")  # the packs are listed there
+		_open_id(_entry.get("id", ""))  # the pack may give the open route its elevation
 
 
 func _on_file(file_name: String, text: String) -> void:
-	Notify.result(RouteLibrary.import_gpx(text, file_name))
-	_refresh()
+	var result := RouteLibrary.import_gpx(text, file_name)
+	Notify.result(result)
+	if result.ok:
+		_pick_tab("My routes")
+		_open_id(result.id)
 
 
-func _ride(id: String) -> void:
-	if id == "":
-		return
-	RouteLibrary.selected = RouteLibrary.load_route(id)
-	RouteLibrary.selected_id = id
-	if RouteLibrary.selected == null:
-		Notify.say("This route can't be read.", "error")
-		return
+func _ride() -> void:
+	_roads = null  # memory the ride can use
+	RouteLibrary.selected = _route
+	RouteLibrary.selected_id = _entry.id
 	UI.go(get_tree(), "free_ride")

@@ -136,7 +136,7 @@ const SUMMARY := {"moving_time": 60, "distance": 500.0, "avg_power": 150, "tss":
 
 ## A profile whose root is a clean test folder; restores the static paths use_profile() re-points.
 func _with_profiles(t, body: Callable) -> void:
-	var saved := [RideHistory.dir, ClimbBests.dir, WorkoutLibrary.store_path]
+	var saved := [RideHistory.dir, ClimbBests.dir, WorkoutLibrary.store_path, RouteLibrary.favorites_path]
 	t.clean(ROOT)
 	RiderProfile._remove_tree(ROOT.path_join("profiles"))
 	RiderProfile._remove_tree(ROOT.path_join("rides"))
@@ -147,6 +147,7 @@ func _with_profiles(t, body: Callable) -> void:
 	RideHistory.dir = saved[0]
 	ClimbBests.dir = saved[1]
 	WorkoutLibrary.store_path = saved[2]
+	RouteLibrary.favorites_path = saved[3]
 	TranslationServer.set_locale("en")  # use_profile applies the profile's automatic language
 
 
@@ -201,11 +202,15 @@ func test_switching_profiles(t) -> void:
 		p.set_value("ftp_w", 280)
 		RideHistory.save({"id": "r1", "start": 1796119200, "samples": {"lat": []}, "summary": SUMMARY})
 		var anna := p.active_id
+		RouteLibrary.set_favorite("chianti", true)
+		var starred := func() -> int: return RouteLibrary.in_tab(RouteLibrary.list(), "Favourites").size()
 		p.add_profile("Ben")
+		t.check(starred.call() == 0, "Ben has no favourite route")
 		t.check(p.data.ftp_w == 200 and RideHistory.list().is_empty(), "Ben starts from defaults, no rides")
 		var ben := p.active_id
 		p.use_profile(anna)
 		t.check(p.data.ftp_w == 280 and RideHistory.list().size() == 1, "Anna's FTP and ride back")
+		t.check(starred.call() == 1, "and her favourite route")
 		p.use_profile(ben)
 		var q := _reloaded(p)
 		t.check(q.active_id == ben and q.data.ftp_w == 200, "active profile survives a restart")
@@ -228,7 +233,9 @@ func test_deleting_profiles(t) -> void:
 		t.check(p.active_name() == "Rider" and RideHistory.list().size() == 1, "Rider active with her ride")
 		p.add_profile("Cleo")
 		p.use_profile("")
+		RouteLibrary.set_favorite("chianti", true)
 		t.check(p.delete_profile() and p.active_name() == "Cleo", "first profile deleted, Cleo active")
 		t.check(not FileAccess.file_exists(ROOT + "/rides/r1.json"), "first profile's rides removed")
+		t.check(not FileAccess.file_exists(ROOT + "/route_favorites.json"), "and its favourite routes")
 		t.check(FileAccess.file_exists(ROOT + "/devices.json") and FileAccess.file_exists(ROOT + "/routes/index.json"),
 			"shared devices and routes kept"))

@@ -110,7 +110,10 @@ var _controls_hidden := false
 var _idle_s := 0.0
 # small windows (UI.is_compact): the controls float in _overlay and the rarer ones move to the "More" card
 var _layout_compact := false
-var _page: VBoxContainer
+var _page: VBoxContainer  # the top of the HUD: metrics, and the banner in small windows
+var _bottom: VBoxContainer  # its own layer on the bottom edge, so nothing above can push it out of the window
+var _cards: CenterContainer  # the summit and sprint cards' own layer, under the metrics
+var _sprint_result_title: Label
 var _overlay: VBoxContainer
 var fast := false  # set by the world, for the debug view
 var _debug_label: Label  # the F3 debug view: virtual shifting, what the trainer was last told, which trainer
@@ -200,9 +203,17 @@ func _ready() -> void:
 		_climb_profile.visible = false
 		_banner_column.add_child(_climb_profile)
 	_build_times(page)
-	var climb_row := CenterContainer.new()
-	page.add_child(climb_row)
-	var climb_cards := UI.row(climb_row, 16)  # summit and sprint cards
+	_bottom = VBoxContainer.new()
+	_bottom.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE, 16)
+	_bottom.grow_vertical = GROW_DIRECTION_BEGIN
+	_bottom.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_bottom)
+	_cards = CenterContainer.new()
+	_cards.set_anchors_and_offsets_preset(PRESET_TOP_WIDE, PRESET_MODE_MINSIZE, 16)
+	_cards.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_cards)
+	var climb_cards := UI.row(_cards, 16)
+	climb_cards.mouse_filter = MOUSE_FILTER_IGNORE
 	_summit_card = UI.card(climb_cards, true)
 	UI.label(_summit_card, "Summit", "SectionLabel")
 	_summit_text = UI.label(_summit_card, "")
@@ -211,14 +222,10 @@ func _ready() -> void:
 	_sprint_text = UI.label(_sprint_card, "")
 	_sprint_card.get_parent().visible = false
 	_sprint_result_card = UI.card(climb_cards, true)
-	UI.label(_sprint_result_card, "Sprint", "SectionLabel")
+	_sprint_result_title = UI.label(_sprint_result_card, "Sprint", "SectionLabel")
 	_sprint_result_text = UI.label(_sprint_result_card, "")
 	_sprint_result_card.get_parent().visible = false
-	var middle := Control.new()
-	middle.size_flags_vertical = SIZE_EXPAND_FILL
-	middle.mouse_filter = MOUSE_FILTER_IGNORE
-	page.add_child(middle)
-	var bottom_row := UI.row(page, 16)
+	var bottom_row := UI.row(_bottom, 16)
 	_bottom_row = bottom_row
 	var lap_card := UI.card(bottom_row, true)
 	lap_card.get_parent().size_flags_vertical = SIZE_SHRINK_END  # sits on the chart, like the controls beside it
@@ -249,7 +256,7 @@ func _ready() -> void:
 	message_box.add_to_group("notify_anchor")
 	message_box.set_meta("notify_side", "line")
 	_build_trainer(bottom_row)
-	var strip := UI.card(page, true)
+	var strip := UI.card(_bottom, true)
 	_strip = strip.get_parent()
 	_strip.size_flags_horizontal = SIZE_EXPAND_FILL
 	if _workout:
@@ -487,6 +494,7 @@ func _fit() -> void:
 	_fit_more()
 	_status_row.visible = Trainer.main_device() == null  # a connected trainer is named in the F3 debug view
 	_lap_best.visible = not compact
+	_sprint_result_title.visible = not compact  # its two lines say it, and leave the controller legend its room
 	if _grade:
 		_grade.set_compact(compact)
 	_lap_time.visible = not compact
@@ -552,7 +560,7 @@ func _relayout(compact: bool) -> void:
 		_controls_stack.get_parent().add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # bare buttons top left
 		_message_box.reparent(_bottom_row, false)
 		_bottom_row.move_child(_message_box, 1)
-		_strip.reparent(_page, false)
+		_strip.reparent(_bottom, false)
 		banner_card.reparent(_banner_slot, false)
 		banner_card.theme_type_variation = "HudInset"
 		if _banner_column:
@@ -593,6 +601,8 @@ func _build_floating() -> void:
 
 func _place_floating() -> void:
 	_overlay_top.custom_minimum_size.y = _top.size.y + 8
+	_cards.offset_top = _top.position.y + _page.position.y + _top.size.y + 4
+	_cards.offset_bottom = _cards.offset_top
 	_overlay_bottom.custom_minimum_size.y = _bottom_row.size.y  # no more: on a route the legend just fits above it
 
 
@@ -727,6 +737,11 @@ func _process(_delta: float) -> void:
 	if _banner.text == "":
 		_banner.text = shown  # the fading banner keeps its last words rather than fading out empty
 	_banner_next.visible = _banner_next.text != ""
+	# small windows have room for one of them: a card takes the banner's place, a prompt takes it back
+	_cards.visible = not _layout_compact or _prompt() == ""
+	var covered: bool = _layout_compact and _cards.visible \
+		and [_summit_card, _sprint_card, _sprint_result_card].any(func(card): return card.get_parent().visible)
+	_banner_row.modulate.a = 0.0 if covered else 1.0
 	if _block_bar:
 		_block_bar.visible = _player != null and not _player.done and not _prompt()
 	_fps.visible = Graphics.settings.fps_counter  # each time: Settings opens over the ride too

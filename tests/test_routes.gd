@@ -90,6 +90,7 @@ func test_generated_road(t) -> void:
 func test_bundled_routes(t) -> void:
 	var routes := RouteLibrary.list().filter(func(e): return e.bundled)
 	t.check(routes.size() >= 3, "at least 3 bundled routes")
+	t.check(RouteLibrary.count() == RouteLibrary.list().size(), "the menu's count matches, so every bundled file loads")
 	for e in routes:
 		t.check(e.distance > 5000.0 and e.ascent > 10.0, "%s: %.1f km, %d m" % [e.name, e.distance / 1000.0, e.ascent])
 	var alpe: Array = routes.filter(func(e): return e.id == "alpe-dhuez")
@@ -140,6 +141,43 @@ func test_import_survives_reload(t) -> void:
 	t.check(not RouteLibrary.import_gpx("<gpx/>", "bad.gpx").ok, "unusable file refused")
 	RouteLibrary.delete(result.id)
 	t.check(RouteLibrary.list().filter(func(e): return e.id == result.id).is_empty(), "deleted")
+
+
+func test_route_favourites_and_tabs(t) -> void:
+	t.clean(DIR)
+	RouteLibrary.import_dir = DIR
+	var saved := RouteLibrary.favorites_path
+	RouteLibrary.favorites_path = DIR + "/route_favorites.json"
+	var tab := func(name: String) -> Array: return RouteLibrary.in_tab(RouteLibrary.list(), name).map(func(e): return e.id)
+	var library: Array = tab.call("Library")
+	t.check(tab.call("Favourites").is_empty() and tab.call("My routes").is_empty() and library.size() >= 3, "no file: no favourites")
+	var mine: String = RouteLibrary.import_gpx(_gpx(_climb(false)), "my-climb.gpx").id
+	RouteLibrary.set_favorite(library[2], true)
+	RouteLibrary.set_favorite(mine, true)
+	RouteLibrary.set_favorite(mine, true)
+	t.check(tab.call("Favourites") == [library[2], mine], "both starred, once each, read back from the file")
+	t.check(tab.call("My routes") == [mine], "my route only in My routes")
+	var rest := library.duplicate()
+	rest.erase(library[2])
+	t.check(tab.call("Library") == [library[2]] + rest, "the favourite first, the rest in order")
+	RouteLibrary.delete(mine)
+	t.check(tab.call("Favourites") == [library[2]] and JsonFile.read(RouteLibrary.favorites_path) == [library[2]], "a deleted route is no favourite")
+	RouteLibrary.set_favorite(library[2], false)
+	t.check(tab.call("Library") == library, "unstarred: back in its place")
+	JsonFile.write(RouteLibrary.favorites_path, {"broken": true})
+	t.check(tab.call("Favourites").is_empty(), "an unusable file means no favourites")
+	RouteLibrary.favorites_path = saved
+
+
+func test_elevation_scale(t) -> void:
+	var steps := [10.0, 20.0, 50.0, 100.0]
+	t.check([50.0, 200.0, 201.0, 900.0].map(func(span): return ElevationProfile.scale_step(span, steps, 4.0)) == [20.0, 50.0, 100.0, 200.0], "round steps, few marks")
+	var profile := ElevationProfile.new()
+	profile.size = Vector2(400, 110)
+	profile.show_scale = true
+	profile.route = RouteLibrary.load_route("alpe-dhuez")
+	t.check(profile.badges().all(func(b): return b.rect.end.x <= 400.0 - ElevationProfile.SCALE_WIDTH and b.rect.end.y <= 110.0 - ElevationProfile.SCALE_HEIGHT), "badges stay inside the scales")
+	profile.free()
 
 
 func test_physics_step(t) -> void:

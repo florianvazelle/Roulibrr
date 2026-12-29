@@ -25,6 +25,8 @@ func _initialize() -> void:
 	await _free_ride_erg()
 	await _workout_editor_keys()
 	await _route_editor_keys()
+	await _workout_star_keeps_focus()
+	await _routes_library()
 	await _screens_fit()
 	await _controller_buttons()
 	await _open_buttons_ride()
@@ -381,6 +383,143 @@ func _route_editor_search(editor, map: RouteDrawMap) -> void:
 
 
 const DIR := "user://tests/ui_check"
+
+
+## The keyboard is on a workout's star: pressing it rebuilds the list, and the star of the same workout has the focus.
+func _workout_star_keeps_focus() -> void:
+	WorkoutLibrary.store_path = DIR + "/workouts.json"  # never the rider's own workouts
+	JsonFile.write(WorkoutLibrary.store_path, {})
+	var screen: Control = await _open_screen("workouts_screen")
+	await _star_keeps_focus(screen, "workout")
+	screen.free()
+
+
+func _star_keeps_focus(screen: Control, what: String) -> void:
+	var row: Button = _library_rows(screen)[2]
+	var id: String = row.get_meta("library_id")
+	row.grab_focus()
+	await _key("ui_right")
+	check(root.gui_get_focus_owner() is StarButton, "%s: Right reaches the star" % what)
+	await _key("ui_accept")
+	var focused := root.gui_get_focus_owner()
+	check(focused is StarButton and focused.button_pressed and focused.get_parent().get_parent().get_meta("library_id") == id,
+		"%s: the focus stays on the star just pressed" % what)
+	check(_library_rows(screen)[0].get_meta("library_id") == id, "%s: the favourite is now first" % what)
+
+
+func _open_screen(scene: String) -> Control:
+	var screen: Control = load("res://scenes/%s.tscn" % scene).instantiate()
+	screen.size = Vector2(1280, 720)
+	root.add_child(screen)
+	for i in 3:
+		await process_frame
+	return screen
+
+
+func _library_rows(screen: Node) -> Array:
+	return screen._list.get_children().filter(func(n): return n.has_meta("library_id") and not n.is_queued_for_deletion())
+
+
+## Tabs and counts, stars, the preview, a route that can't be read, and where imports and the editor land.
+func _routes_library() -> void:
+	var folder := DIR + "/routes_library"
+	DirAccess.make_dir_recursive_absolute(folder)
+	for f in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(f))
+	RouteLibrary.import_dir = folder  # never the rider's own routes; RiderDefaults moved the favourites already
+	var packs := DIR + "/routes_packs"
+	DirAccess.make_dir_recursive_absolute(packs)
+	for f in DirAccess.get_files_at(packs):
+		DirAccess.remove_absolute(packs.path_join(f))
+	RidePacks.dir = packs
+	RidePacks._changed()
+	var texts := func(node: Node) -> Array:
+		return node.find_children("*", "Label", true, false).filter(func(l): return not l.is_queued_for_deletion()).map(func(l): return l.text)
+	var tabs := func(screen: Control) -> Array:  # a dropdown: the headless window is a small one
+		return range(screen._tabs.item_count).map(func(i): return screen._tabs.get_item_text(i))
+	var button := func(node: Node, text: String) -> Button:
+		var found := node.find_children("*", "Button", true, false).filter(func(b): return b.text == text and not b.is_queued_for_deletion())
+		return found[0] if found else null
+
+	var screen: Control = await _open_screen("routes_screen")
+	check(tabs.call(screen) == ["Favourites 0", "My routes 0", "Library 14"], "counts: %s" % [tabs.call(screen)])
+	check(screen._tab == "Library" and screen._entry.id == _library_rows(screen)[0].get_meta("library_id"), "opens on Library, first route")
+	await _star_keeps_focus(screen, "route")
+	check(tabs.call(screen)[0] == "Favourites 1", "the star raises the count")
+	var starred: String = _library_rows(screen)[0].get_meta("library_id")
+	screen._pick_tab("Favourites")
+	check(_library_rows(screen).map(func(r): return r.get_meta("library_id")) == [starred], "listed in Favourites")
+	_library_rows(screen)[0].pressed.emit()
+	await process_frame
+	_star_of(_library_rows(screen)[0]).button_pressed = false
+	await process_frame
+	check(_library_rows(screen).is_empty() and "Star a route to keep it here." in texts.call(screen._list), "unstarred: it leaves the tab")
+	check(screen._entry.id == starred and screen._route != null, "its preview stays")
+
+	screen._pick_tab("Library")
+	for i in 2:  # the second press is on the row already selected
+		_library_rows(screen).filter(func(r): return r.get_meta("library_id") == "alpe-dhuez")[0].pressed.emit()
+		await process_frame
+	var shown: Array = texts.call(screen._details)
+	check("Alpe d'Huez" in shown and "15.21 km" in shown, "the preview names the route: %s" % [shown])
+	var profile: Array = screen._details.get_children().filter(func(n): return n is ElevationProfile and not n.is_queued_for_deletion())
+	check(profile.size() == 1 and profile[0].badges().any(func(b): return b.category == "HC"), "its profile has the HC climb")
+	check(screen._map_box.get_child(-1) is RouteMap and screen._map_box.get_child(-1).route == screen._route, "and its shape, with no pack there")
+	check(RouteLibrary.selected == null and not root.has_node("Cover") and screen.is_inside_tree(), "pressing it twice starts no ride")
+	check(button.call(screen._details, "DELETE") == null, "a bundled route can't be deleted")
+
+	check(not texts.call(screen).any(func(l): return "OpenStreetMap" in l), "no map credits on this screen")
+	var credits: Control = await _open_screen("credits")
+	check(texts.call(credits).any(func(l): return "Bundled routes © OpenStreetMap" in l), "they are on the credits screen")
+	credits.free()
+	screen._pick_tab("My routes")
+	check("Routes you import or draw are kept here." in texts.call(screen._list), "an empty My routes says how to fill it")
+	screen._pick_tab("Library")
+	screen._on_file("bad.gpx", "<gpx/>")
+	check(screen._tab == "Library", "a refused file changes nothing")
+	var gpx := '<gpx><trk><name>Flat one</name><trkseg><trkpt lat="45.5" lon="6.2"/><trkpt lat="45.5" lon="6.3"/></trkseg></trk></gpx>'
+	screen._on_file("flat.gpx", gpx)
+	await process_frame
+	var mine: String = screen._entry.id
+	shown = texts.call(screen._details)
+	check(screen._tab == "My routes" and "Flat one" in shown, "an import opens in My routes: %s" % [shown])
+	check("No elevation data: ridden flat" in shown, "ridden flat is said")
+	RouteLibrary.set_favorite(mine, true)
+	screen._pick_tab("Library")
+	screen._on_pack("tiny.ridepack", ProjectSettings.globalize_path("res://tests/fixtures/tiny.ridepack"))
+	await process_frame
+	check(screen._tab == "My routes" and "Test pack" in texts.call(screen._list), "a pack import opens My routes, which lists it")
+	check(screen._entry.id == mine and screen._route.elevation_source == "pack", "the open route takes its elevation from the pack")
+	if ClassDB.class_exists("RoadRouter"):
+		await create_timer(UI.SLOW + 0.3).timeout
+		var map = screen._map_box.get_children().filter(func(n): return not n.is_queued_for_deletion())[0]
+		check(map is RouteDrawMap and map.draft.legs.size() == 1 and map.focus_mode == Control.FOCUS_NONE, "the route is shown on the pack's map")
+		check(map._lines.any(func(chunks): return not chunks.is_empty()), "with its big roads")
+		var a: Array = map.area()
+		check(a[1] < 6.2 and a[3] > 6.3 and a[0] < 45.5 and a[2] > 45.5, "the whole route in view: %s" % [a])
+	screen.free()
+
+	load("res://scenes/routes_screen.gd").open_id = mine  # as the route editor does
+	screen = await _open_screen("routes_screen")
+	check(screen._tab == "My routes" and screen._entry.id == mine, "back from the editor: My routes, on the route")
+	check(tabs.call(screen) == ["Favourites 1", "My routes 1", "Library 14"], "counts after the import: %s" % [tabs.call(screen)])
+	DirAccess.remove_absolute(folder.path_join(mine + ".gpx"))
+	_library_rows(screen)[0].pressed.emit()
+	await process_frame
+	check(screen._start.disabled and "This route can't be read." in texts.call(screen._details), "a missing file: said, and no Ride")
+	button.call(screen._details, "DELETE").pressed.emit()
+	await process_frame
+	await _press(_modal_in(screen), "Delete")
+	check(tabs.call(screen) == ["Favourites 0", "My routes 0", "Library 14"], "still deletable, favourite included: %s" % [tabs.call(screen)])
+	check(screen._entry.is_empty() and screen._start.disabled, "nothing left to preview in My routes")
+	screen.free()
+	RouteLibrary.import_dir = DIR + "/routes"
+	RidePacks.dir = "user://test/no-packs"
+	RidePacks._changed()
+
+
+func _star_of(row: Button) -> StarButton:
+	return row.get_node(row.focus_neighbor_right)
 
 
 ## The screens whose message labels moved to Notify still fit the smallest window, with no result label left.

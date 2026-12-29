@@ -19,7 +19,7 @@ const MAX_PROFILES := 5
 const NAME_MAX := 20
 ## What one profile owns in its folder. use_profile() must re-point the owner of each entry.
 const PROFILE_FILES := ["profile.json", "ftp_nudge.json", "climbs.json", "workouts.json", "audio.json", "settings.json",
-	"look.json", "rides"]
+	"look.json", "route_favorites.json", "rides"]
 
 ## Holds profiles.json and the first profile's files; later profiles live in profiles/<id>/.
 var root := "user://"
@@ -77,6 +77,7 @@ func use_profile(id: String) -> void:
 	RiderLook.path = dir.path_join("look.json")
 	WorkoutLibrary.store_path = dir.path_join("workouts.json")
 	WorkoutLibrary.selected = {}
+	RouteLibrary.favorites_path = dir.path_join("route_favorites.json")
 	var recorder := get_node_or_null("/root/Recorder") if is_inside_tree() else null
 	if recorder:
 		recorder.current_path = dir.path_join("rides/current.jsonl")

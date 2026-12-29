@@ -3,7 +3,7 @@
 <p><b>Riding</b></p>
 <ul>
 <li>Free rides through a 3D world with your rider on the road</li>
-<li>Real routes: Alpe d'Huez, Mont Ventoux, Lac d'Annecy and Chianti</li>
+<li>14 real routes, flat to HC: Alpe d'Huez, Mont Ventoux, Stelvio, Tourmalet, Sella Ronda, Sa Calobra, Chianti, Kinderdijk and more</li>
 <li>Climb bests and an elevation profile with the route map</li>
 <li>Race a ghost of your best ride on a route</li>
 <li>Levels, week streaks, route medals, achievements and monthly missions</li>

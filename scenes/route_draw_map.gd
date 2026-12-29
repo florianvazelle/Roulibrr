@@ -21,6 +21,7 @@ const DETAIL_PX := 2.0  # road shapes are drawn on a grid of about this many pix
 
 var draft: RouteDraft
 var fine := false  # zoomed in: every road of the tiles in view is drawn
+var _still := false  # show_route(): only looked at
 var centre := Vector2(46.5, 2.5)  # (lat, lon)
 var scale_px := 60.0  # pixels per degree of latitude
 var _lines := []  # per class, chunks of segment pairs in pixels of the view they were fetched for
@@ -45,10 +46,35 @@ func _init() -> void:
 ## Shows the whole pack.
 func open(d: RouteDraft) -> void:
 	draft = d
-	_towns = PlaceSearch.by_size(RidePacks.towns(d.pack))
+	_towns = d.towns()
 	_names = PlaceSearch.index(_towns)
 	var b: Array = d.pack.bounds if d.pack.bounds.size() == 4 else [41.3, -5.2, 51.1, 9.6]
 	fit([b[0], b[1], b[2], b[3]])
+
+
+## Shows a finished route to look at, on the big roads: no zoom, no points to add. d is open; its drawing is replaced.
+func show_route(d: RouteDraft, route: Route) -> void:
+	draft = d
+	_towns = d.towns()
+	_still = true
+	accessibility_name = TranslationServer.translate("Route map")
+	focus_mode = FOCUS_NONE
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var way := PackedFloat64Array()
+	var box := [INF, INF, -INF, -INF]
+	for i in range(0, route.lat.size(), maxi(route.lat.size() / 600, 1)):
+		way.append_array([route.lat[i], route.lon[i]])
+		box = [minf(box[0], route.lat[i]), minf(box[1], route.lon[i]), maxf(box[2], route.lat[i]), maxf(box[3], route.lon[i])]
+	way.append_array([route.lat[-1], route.lon[-1]])
+	d.legs = [{"fine": false, "points": way}]
+	d.points = [Vector2(route.lat[0], route.lon[0])] as Array[Vector2]
+	var view := func():
+		if size.x < 1.0 or size.y < 1.0:
+			return  # not laid out yet
+		fit(box)
+		refresh_roads()
+	resized.connect(view)
+	view.call()
 
 
 ## Fits [south, west, north, east] in view, with a margin so its ends and markers stay clear of the edges.
@@ -153,7 +179,7 @@ func refresh_roads() -> void:
 		if metres_per_px <= tier[0]:
 			max_class = tier[1]
 			break
-	var raw: Array = draft.router.lines(a[0] - margin, a[1] - margin, a[2] + margin, a[3] + margin, DETAIL_PX / scale_px, fine, max_class)
+	var raw: Array = draft.router.lines(a[0] - margin, a[1] - margin, a[2] + margin, a[3] + margin, (0.5 if _still else DETAIL_PX) / scale_px, fine, max_class)
 	_lines_xf = _xform()
 	_lines = []
 	for seg: PackedVector2Array in raw:
@@ -292,8 +318,12 @@ func _draw() -> void:
 		for chunk: PackedVector2Array in _lines[c]:
 			draw_multiline(chunk, colour, 2.0 if c <= 1 and fine else 1.0, c <= 1)
 	draw_set_transform_matrix(Transform2D())
-	_draw_towns(xf)
-	_draw_route(xf)
+	if _still:  # names stay readable over a finished route; while drawing, the route is on top
+		_draw_route(xf)
+		_draw_towns(xf)
+	else:
+		_draw_towns(xf)
+		_draw_route(xf)
 	if _crosshair:
 		var m := size / 2.0
 		draw_line(m - Vector2(10, 0), m + Vector2(10, 0), UI.C.accent, 2.0)
@@ -315,7 +345,7 @@ func _draw_towns(xf: Transform2D) -> void:
 	if _picked:
 		_draw_town(xf, _picked, taken)
 	for t in _towns:
-		if t.place > (1 if fine else 0):
+		if t.place > (1 if fine or _still else 0):
 			break
 		_draw_town(xf, t, taken)
 
@@ -342,6 +372,10 @@ func _draw_route(xf: Transform2D) -> void:
 		var line := PackedVector2Array()
 		for k in range(0, p.size(), 2):
 			line.append(Vector2(p[k + 1], p[k]))
+		if _still:  # a finer line, without the points closer than it can show: hairpins stay apart
+			draw_polyline(_thinned(xf * line), UI.C.shadow, 5.0, true)
+			draw_polyline(_thinned(xf * line), UI.C.brand, 2.5, true)
+			continue
 		draw_polyline(xf * line, UI.C.shadow, 7.5, true)
 		draw_polyline(xf * line, UI.C.brand, 4.5, true)  # no road is green: yellow read as one more main road
 	for i in draft.points.size():
@@ -349,3 +383,13 @@ func _draw_route(xf: Transform2D) -> void:
 		var last := i == draft.points.size() - 1
 		draw_circle(at, 7.0 if last else 5.0, UI.C.on_accent)
 		draw_circle(at, 5.0 if last else 3.5, UI.C.text if i == 0 else UI.C.brand)  # the start stands out in white
+
+
+## The line without the points under 1.5 px from the last one kept; its end stays.
+static func _thinned(line: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array([line[0]])
+	for p in line:
+		if p.distance_to(out[-1]) >= 1.5:
+			out.append(p)
+	out.append(line[-1])
+	return out

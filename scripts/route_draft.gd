@@ -14,6 +14,7 @@ var pack := {}
 var router: RefCounted  # RoadRouter, typed loosely: the class exists only when the GDExtension loaded
 var points: Array[Vector2] = []  # (lat, lon) of each point, on a road
 var legs := []  # legs[i] joins points[i] to points[i + 1]: {fine: bool, points: PackedFloat64Array [lat, lon, ...]}
+var _towns := []
 var _in_view: Array[String] = []  # road tiles the view asked for; others loaded for a bridge stay until the view moves
 
 
@@ -29,6 +30,13 @@ func open() -> bool:
 		return false
 	router = ClassDB.instantiate("RoadRouter")
 	return router.load_coarse(RidePacks.entry(pack, "roads/coarse.bin"))
+
+
+## The pack's towns, largest first, read once.
+func towns() -> Array:
+	if _towns.is_empty():
+		_towns = PlaceSearch.by_size(RidePacks.towns(pack))
+	return _towns
 
 
 ## The pack's road tiles inside [south, west, north, east] degrees.

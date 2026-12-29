@@ -1,5 +1,6 @@
 extends Control
-## Who made what: every bundled bike with its author, source and licence (CC-BY asks for this), and the rider's rig.
+## Who made what: every bundled bike with its author, source and licence (CC-BY asks for this), the map data behind the
+## routes and packs (ODbL asks for it, and this is the only screen that says it), and the rider's rig.
 
 ## Fixed lines: [title, author, source, licence].
 const FIXED := [["Rider skeleton (human template)", "Scott Petrovic, Mesh2Motion", "https://github.com/scottpetrovic/mesh2motion-app", "CC0 1.0"],
@@ -16,14 +17,12 @@ func _ready() -> void:
 		UI.label(list, "Only the generic bike is bundled; it was made for Roulibrr.", "MutedLabel")
 	for bike in bikes:
 		_entry(list, bike.title, bike.author, bike.source, BikeCatalog.LICENCES[bike.licence])
-	var maps := RidePacks.credits()
-	if maps:
-		UI.section(list, "Maps")
-		for line in maps:
-			var credit := UI.label(UI.card(list), "", "MutedLabel")
-			credit.text = line
-			credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			credit.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+	UI.section(list, "Maps")
+	for line in [tr(RouteLibrary.CREDIT)] + RidePacks.credits():
+		var credit := UI.label(UI.card(list), "", "MutedLabel")
+		credit.text = line
+		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		credit.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED  # pack credits are kept as written
 	UI.section(list, "Rider and app")
 	for line in FIXED:
 		_entry(list, line[0], line[1], line[2], line[3])

@@ -94,12 +94,12 @@ func _check(choice: String, size: Vector2i) -> void:
 			await _check_hiding(hud, "%s at %dx%d" % [choice, size.x, size.y])
 	if choice == "climb":
 		await _check_climb(hud, size)
+		await _check_cards(hud, size)
 	if choice == "free":
 		await _check_keys(hud, size)
 	var recorder: RideRecorder = root.get_node("Recorder")
 	var settings: Control = hud.open_settings()  # sound and graphics over the ride: it pauses, and fits
-	for i in 10:
-		await process_frame
+	await create_timer(UI.SLOW + 0.1).timeout  # it opens slightly scaled down
 	if recorder.state != RideRecorder.State.PAUSED:
 		_fail("%s: settings pause the ride" % choice)
 	for problem in LayoutCheck.problems(settings, Rect2(Vector2.ZERO, size)):
@@ -151,6 +151,9 @@ func _check_heart_rate() -> void:
 				if hud._hr.value.is_visible_in_tree() != strap:
 					_fail("%s, %s: heart rate shows only with a strap" % [choice, lang])
 				_measure(hud, "%s at 1152x648, %s, strap %s" % [choice, lang, strap], size)
+			hud.set_process(true)
+			if choice == "climb":
+				await _check_cards(hud, size, [lang])
 			viewport.free()
 			if recorder.state != RideRecorder.State.IDLE:
 				recorder.finish()
@@ -249,6 +252,58 @@ func _check_climb(hud: Control, size: Vector2i) -> void:
 	hud.update_route("Route progress", climb.end + 10.0)
 	if hud._banner.text != "Route progress" or hud._climb_profile.visible or not hud._route_profile.visible:
 		_fail("%s: over the top the banner shows the route again, got \"%s\"" % [name, hud._banner.text])
+
+
+## The summit and sprint cards come and go without moving the bottom cards, inside the window and clear of the
+## metrics and the bottom. In small windows a card takes the banner's place, and a prompt takes it back.
+func _check_cards(hud: Control, size: Vector2i, langs := ["en", "fr", "de", "es", "it", "pt", "nl"]) -> void:
+	var climb: Dictionary = RouteLibrary.selected.climbs()[0]
+	var window := Rect2(Vector2.ZERO, size)
+	var locale := TranslationServer.get_locale()
+	for lang in langs:
+		TranslationServer.set_locale(lang)
+		hud.show_climb(climb, climb.start + 100.0, 60)  # the tallest banner
+		await create_timer(0.3).timeout
+		var before: Rect2 = hud._bottom.get_global_rect()
+		for state in ["summit and next sprint", "sprint", "result"]:
+			var name := "%s at %dx%d, %s" % [state, size.x, size.y, lang]
+			if state == "summit and next sprint":
+				hud.show_summit(4354, 4354, true)
+				hud.show_sprint(HudFormat.sprint_line(500, 480.0, 980.0, 0, 0.0))
+			elif state == "sprint":
+				UI.fade_visible(hud._summit_card.get_parent(), false)
+				hud.show_sprint(HudFormat.sprint_line(500, 0.0, 480.0, 71, -112.0))
+			else:
+				hud.show_sprint("")
+				hud.show_sprint_result(HudFormat.sprint_result(71, 1010, 1420, -10.8, 71, true))
+			await create_timer(0.3).timeout
+			_measure(hud, name, size)
+			if not hud._bottom.get_global_rect().is_equal_approx(before):
+				_fail("%s: the bottom moved from %s to %s" % [name, before, hud._bottom.get_global_rect()])
+			var cards: Array = hud._cards.get_child(0).get_children().filter(func(c): return c.is_visible_in_tree())
+			if cards.size() != (2 if state == "summit and next sprint" else 1):
+				_fail("%s: %d cards show" % [name, cards.size()])
+			for card in cards:
+				var rect: Rect2 = card.get_global_rect()
+				if not window.encloses(rect) or rect.intersects(hud._top.get_child(1).get_global_rect()):
+					_fail("%s: the card is at %s" % [name, rect])
+				for panel in hud._bottom.find_children("*", "PanelContainer", true, false):
+					if panel.is_visible_in_tree() and panel.get_global_rect().intersects(rect):
+						_fail("%s: the card %s covers %s" % [name, rect, panel.get_global_rect()])
+			if UI.is_compact(size) and hud._banner_row.modulate.a != 0.0:
+				_fail("%s: the banner shows under the card" % name)
+		var recorder: RideRecorder = root.get_node("Recorder")
+		hud._toggle_pause()
+		recorder.auto_paused = true  # the pause that has a prompt
+		await process_frame
+		await process_frame
+		if UI.is_compact(size) and (hud._cards.visible or hud._banner_row.modulate.a != 1.0):
+			_fail("paused at %dx%d: the prompt takes the card's place" % [size.x, size.y])
+		recorder.resume()
+		UI.fade_visible(hud._sprint_result_card.get_parent(), false)
+		await create_timer(0.3).timeout
+	hud.show_climb({}, climb.end + 10.0, 0)
+	TranslationServer.set_locale(locale)
 
 
 ## The key list fits in every language, and shows a Zwift controller's buttons only while one is connected.
@@ -412,7 +467,7 @@ func _check_legend(hud: Control, name: String, size: Vector2i) -> void:
 	var rect := legend.get_global_rect()
 	if not legend.is_visible_in_tree() or not Rect2(Vector2.ZERO, size).encloses(rect):
 		_fail("%s: the legend shows inside the window, %s" % [name, rect])
-	for panel in hud._page.find_children("*", "PanelContainer", true, false):
+	for panel in hud._page.find_children("*", "PanelContainer", true, false) + hud._bottom.find_children("*", "PanelContainer", true, false):
 		if panel.is_visible_in_tree() and panel.get_global_rect().intersects(rect):
 			_fail("%s: the legend covers a card, %s over %s" % [name, rect, panel.get_global_rect()])
 
@@ -421,7 +476,11 @@ func _measure(hud: Control, name: String, size: Vector2i) -> void:
 	for problem in LayoutCheck.problems(hud, Rect2(Vector2.ZERO, size)):
 		_fail("%s: %s" % [name, problem])
 	var page: Control = hud.get_child(0)
-	var need := page.get_combined_minimum_size() + Vector2(32, 32)  # the page's 16 px margins
+	var top := page.get_combined_minimum_size()
+	var low: Vector2 = hud._bottom.get_combined_minimum_size()
+	var need := Vector2(maxf(top.x, low.x), top.y + low.y) + Vector2(32, 32)  # two layers that never meet, 16 px margins
+	if not Rect2(Vector2.ZERO, size).grow(-15.5).encloses(hud._bottom.get_global_rect()):
+		_fail("%s: the bottom is outside the window, %s" % [name, hud._bottom.get_global_rect()])
 	if need.x > size.x + 0.5 or need.y > size.y + 0.5:
 		_fail("%s: the HUD needs %dx%d" % [name, need.x, need.y])
 	if hud._fps.visible and hud._fps.get_global_rect().end.y > page.get_global_rect().position.y + 0.5:

@@ -45,7 +45,7 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 ### Riding
 
 - **Free rides** through a 3D world with your rider on the road
-- **Real routes**: Alpe d'Huez, Mont Ventoux, Lac d'Annecy and Chianti
+- **14 real routes**, flat to HC: Alpe d'Huez, Mont Ventoux, Stelvio, Tourmalet, Sella Ronda, Sa Calobra, Chianti, Kinderdijk and more
 - **Import** your own `.gpx` routes
 - **Route editor**: draw your own route on the real roads of a map pack
 - **Map packs** with the real terrain and roads around a route

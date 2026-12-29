@@ -168,8 +168,6 @@ anaerobic,anaérobie,anaerob,anaeróbico,anaerobico,anaeróbico,anaeroob
 Real roads with their real gradient. Bring your own as a GPX file.,De vraies routes avec leur vraie pente. Ajoutez les vôtres en fichier GPX.,Echte Straßen mit ihrer echten Steigung. Bring deine eigenen als GPX-Datei mit.,Carreteras reales con su pendiente real. Añade las tuyas como archivo GPX.,Strade vere con la loro vera pendenza. Aggiungi le tue come file GPX.,Estradas reais com a sua inclinação real. Traga as suas como ficheiro GPX.,Echte wegen met hun echte helling. Voeg je eigen toe als GPX-bestand.
 Import GPX,Importer un GPX,GPX importieren,Importar GPX,Importa GPX,Importar GPX,GPX importeren
 %s · %d m climbing,%s · %d m de dénivelé,%s · %d Hm,%s · %d m de desnivel,%s · %d m di dislivello,%s · %d m de subida,%s · %d hm
-bundled,inclus,mitgeliefert,incluida,incluso,incluído,meegeleverd
-imported,importé,importiert,importada,importato,importado,geïmporteerd
 No elevation data: ridden flat,Pas de données d'altitude : roulé à plat,Keine Höhendaten: flach gefahren,Sin datos de altitud: se rueda en llano,Nessun dato di altitudine: percorso in piano,Sem dados de altitude: pedalado em plano,Geen hoogtegegevens: vlak gereden
 Delete %s?,Supprimer %s ?,%s löschen?,¿Borrar %s?,Eliminare %s?,Apagar %s?,%s verwijderen?
 This route can't be read.,Ce parcours est illisible.,Diese Strecke ist unlesbar.,Esta ruta no se puede leer.,Questo percorso è illeggibile.,Este percurso não pode ser lido.,Deze route is onleesbaar.
@@ -576,7 +574,6 @@ ERG on,ERG activé,ERG an,ERG activado,ERG attivo,ERG ligado,ERG aan
 switch off,interrupteur coupé,ausgeschaltet,apagado,spento,desligado,uitgeschakeld
 Import map pack,Importer une carte,Kartenpaket importieren,Importar paquete de mapas,Importa pacchetto mappe,Importar pacote de mapas,Kaartpakket importeren
 Map packs,Cartes,Kartenpakete,Paquetes de mapas,Pacchetti mappe,Pacotes de mapas,Kaartpakketten
-real terrain,relief réel,echtes Gelände,relieve real,rilievo reale,relevo real,echt terrein
 Maps,Cartes,Karten,Mapas,Mappe,Mapas,Kaarten
 %s is not a usable map pack.,%s n'est pas une carte utilisable.,%s ist kein nutzbares Kartenpaket.,%s no es un paquete de mapas utilizable.,%s non è un pacchetto mappe utilizzabile.,%s não é um pacote de mapas utilizável.,%s is geen bruikbaar kaartpakket.
 %s needs a newer version of Roulibrr.,%s demande une version plus récente de Roulibrr.,%s braucht eine neuere Version von Roulibrr.,%s necesita una versión más reciente de Roulibrr.,%s richiede una versione più recente di Roulibrr.,%s precisa de uma versão mais recente do Roulibrr.,%s heeft een nieuwere versie van Roulibrr nodig.
@@ -605,7 +602,6 @@ Clear every point of this route?,Effacer tous les points de ce parcours ?,Alle P
 Give the route a name.,Donnez un nom au parcours.,Gib der Route einen Namen.,Ponle un nombre a la ruta.,Dai un nome al percorso.,Dá um nome ao percurso.,Geef de route een naam.
 A route needs at least two points.,Un parcours a besoin d'au moins deux points.,Eine Route braucht mindestens zwei Punkte.,Una ruta necesita al menos dos puntos.,Un percorso ha bisogno di almeno due punti.,Um percurso precisa de pelo menos dois pontos.,Een route heeft minstens twee punten nodig.
 Discard your changes to this route?,Abandonner vos modifications de ce parcours ?,Deine Änderungen an dieser Route verwerfen?,¿Descartar los cambios de esta ruta?,Scartare le modifiche a questo percorso?,Descartar as alterações a este percurso?,Je wijzigingen aan deze route weggooien?
-drawn,tracé,gezeichnet,trazada,disegnato,desenhado,getekend
 rebuild it to draw routes,à reconstruire pour tracer des parcours,"neu erstellen, um Routen zu zeichnen",reconstrúyelo para trazar rutas,ricostruiscilo per disegnare percorsi,reconstrói-o para desenhar percursos,opnieuw maken om routes te tekenen
 No road near this point.,Aucune route près de ce point.,Keine Straße in der Nähe dieses Punkts.,No hay carretera cerca de este punto.,Nessuna strada vicino a questo punto.,Nenhuma estrada perto deste ponto.,Geen weg in de buurt van dit punt.
 Zoom out to draw a longer leg.,Dézoomez pour tracer une étape plus longue.,"Herauszoomen, um einen längeren Abschnitt zu zeichnen.",Aleja el mapa para trazar un tramo más largo.,Riduci lo zoom per disegnare una tratta più lunga.,Afasta o mapa para desenhar um troço mais longo.,Zoom uit om een langer stuk te tekenen.
@@ -692,3 +688,6 @@ Complete a Sweet Spot workout,Terminer une séance Sweet Spot,Ein Sweet-Spot-Wor
 Complete a Threshold or VO2max workout,Terminer une séance Seuil ou VO2max,Ein Schwellen- oder VO2max-Workout abschließen,Completa un entrenamiento de umbral o VO2max,Completa un allenamento di soglia o VO2max,Conclua um treino de limiar ou VO2max,Voltooi een drempel- of VO2max-training
 Finish any route,Terminer un parcours,Eine beliebige Strecke abschließen,Completa cualquier ruta,Completa un percorso qualsiasi,Conclua um percurso qualquer,Voltooi een route naar keuze
 Reach 2 summits from their foot,Atteindre 2 sommets depuis leur pied,2 Gipfel vom Fuß aus erreichen,Alcanza 2 cimas desde el pie,Raggiungi 2 vette partendo dai piedi,Chegue a 2 cumes desde o sopé,Bereik 2 toppen vanaf de voet
+My routes,Mes parcours,Meine Strecken,Mis rutas,I miei percorsi,Os meus percursos,Mijn routes
+Star a route to keep it here.,Mettez une étoile à un parcours pour le garder ici.,"Markiere eine Strecke mit einem Stern, um sie hier zu behalten.",Marca una ruta con una estrella para guardarla aquí.,Metti una stella a un percorso per tenerlo qui.,Marque um percurso com uma estrela para o guardar aqui.,Geef een route een ster om die hier te bewaren.
+Routes you import or draw are kept here.,Les parcours que vous importez ou tracez sont gardés ici.,"Strecken, die du importierst oder zeichnest, findest du hier.",Las rutas que importas o dibujas se guardan aquí.,I percorsi che importi o disegni restano qui.,Os percursos que importa ou desenha ficam guardados aqui.,Routes die je importeert of tekent worden hier bewaard.

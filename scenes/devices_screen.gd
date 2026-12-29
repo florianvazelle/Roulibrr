@@ -102,6 +102,7 @@ func _my_devices(card: VBoxContainer, bluetooth: bool, trainer, held: bool) -> v
 	var header := UI.row(card, 8)
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = SIZE_EXPAND_FILL
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER  # level with the switch
 	titles.add_theme_constant_override("separation", 0)
 	header.add_child(titles)
 	if Trainer.scanning:

@@ -808,6 +808,141 @@ static func list_row(parent: Control, text: String, detail: String, pressed: Cal
 	return node
 
 
+## The two sides of a library screen: a list beside a detail panel, each with its own scroll. Small windows stack them in
+## one scroll (a scroll inside another one would collapse), returned as page_scroll, else null.
+static func split(page: Control, compact: bool) -> Dictionary:
+	var both := BoxContainer.new()  # an HBoxContainer can't turn vertical
+	both.vertical = compact
+	both.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	both.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	both.add_theme_constant_override("separation", 16)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 8)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 0 if compact else 470
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 10)
+	var page_scroll: ScrollContainer = null
+	if compact:
+		page_scroll = _split_scroll(page)
+		page_scroll.add_child(both)
+		both.add_child(left)
+		both.add_child(panel)
+		panel.add_child(details)
+	else:
+		page.add_child(both)
+		_split_scroll(both).add_child(left)
+		both.add_child(panel)
+		details.size_flags_vertical = Control.SIZE_EXPAND_FILL  # a child that expands takes the height left
+		_split_scroll(panel).add_child(details)
+	return {"left": left, "details": details, "page_scroll": page_scroll}
+
+
+static func _split_scroll(parent: Control) -> ScrollContainer:
+	var area := ScrollContainer.new()
+	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	area.follow_focus = true  # arrow keys bring the focused row into view
+	parent.add_child(area)
+	return area
+
+
+## A library screen's tabs: in the title band, or a dropdown in left when compact, as the band has no room for them.
+## on_pick gets the tab's name. show_tab() and tab_counts() take the node returned.
+static func library_tabs(band: HBoxContainer, left: Control, compact: bool, names: Array, current: String, on_pick: Callable) -> Control:
+	if compact:
+		var menu := OptionButton.new()
+		for item in names:
+			menu.add_item(item)
+		menu.selected = names.find(current)
+		menu.focus_mode = Control.FOCUS_NONE
+		menu.item_selected.connect(func(i): on_pick.call(names[i]))
+		left.add_child(menu)
+		_menu_focus(menu)
+		return menu
+	var heading: Label = band.get_child(0)
+	heading.size_flags_horizontal = Control.SIZE_FILL  # the tabs follow the title
+	heading.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	heading.clip_text = false
+	var tabs := band_tabs(band, names.map(func(t): return [t, t]), current, on_pick)
+	band.move_child(tabs, 1)
+	return tabs
+
+
+static func show_tab(tabs: Control, names: Array, current: String) -> void:
+	if tabs is OptionButton:
+		tabs.selected = names.find(current)
+	else:
+		select_segment(tabs, current)
+
+
+static func tab_counts(tabs: Control, names: Array, counts: Array) -> void:
+	for i in names.size():
+		var text := "%s %d" % [TranslationServer.translate(names[i]), counts[i]]
+		if tabs is OptionButton:
+			tabs.set_item_text(i, text)
+		else:
+			caps(tabs.get_child(i), text)
+
+
+## A row of a library list: a whole-row button with a name, a detail line and a favourite star. Returns its line; put
+## anything more before the star, its last child. id finds the row again after a rebuild, see kept_row().
+static func library_row(parent: Control, id: String, text: String, detail: String, selected: bool, favorite: bool,
+		on_open: Callable, on_star: Callable) -> HBoxContainer:
+	var node := Button.new()
+	node.custom_minimum_size.y = 62
+	node.focus_mode = Control.FOCUS_NONE
+	node.set_meta("library_id", id)
+	node.pressed.connect(on_open)
+	node.theme_type_variation = "SelectedRow" if selected else "ListRow"
+	parent.add_child(node)
+	_menu_focus(node)
+	var line := row(node, 12)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(names)
+	var title := label(names, text)
+	title.add_theme_font_override("font", font(TEXT_BOLD_FONT))
+	var info := label(names, detail, "MutedLabel")
+	if selected:
+		title.add_theme_color_override("font_color", C.on_accent)
+		info.add_theme_color_override("font_color", Color(C.on_accent, 0.7))
+	for part in [title, info]:
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		part.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS  # a long name never pushes the star out
+		part.clip_text = true
+	var star := StarButton.new()
+	star.button_pressed = favorite
+	star.toggled.connect(on_star)
+	line.add_child(star)
+	_menu_focus(star)  # Right from a row reaches its star, Left goes back
+	node.focus_neighbor_right = node.get_path_to(star)
+	star.focus_neighbor_left = star.get_path_to(node)
+	return line
+
+
+## The library row the keyboard is on, or whose star it is on, as {id, star}; {} for none. Ask before a rebuild, then
+## give it to refocus_row().
+static func kept_row(list: Control) -> Dictionary:
+	var focused := list.get_viewport().gui_get_focus_owner()
+	if focused == null or not list.is_ancestor_of(focused):
+		return {}
+	var node: Node = focused.get_parent().get_parent() if focused is StarButton else focused
+	return {"id": node.get_meta("library_id"), "star": focused is StarButton} if node.has_meta("library_id") else {}
+
+
+static func refocus_row(list: Control, kept: Dictionary) -> void:
+	for node in list.get_children() if kept else []:
+		if node.get_meta("library_id", "") == kept.id and not node.is_queued_for_deletion():
+			(node.get_node(node.focus_neighbor_right) if kept.star else node).grab_focus()
+
+
 ## One setting as a full-width row, label on the left and its control on the right, as in an options list.
 ## Returns the right-hand box: add the control there.
 static func setting_row(parent: Control, text: String) -> HBoxContainer:

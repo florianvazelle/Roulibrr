@@ -3,7 +3,7 @@
 <p><b>Rouler</b></p>
 <ul>
 <li>Sorties libres dans un monde 3D avec votre cycliste sur la route</li>
-<li>Vrais parcours : Alpe d'Huez, Mont Ventoux, Lac d'Annecy et Chianti</li>
+<li>14 vrais parcours, du plat au hors catégorie : Alpe d'Huez, Mont Ventoux, Stelvio, Tourmalet, Sella Ronda, Sa Calobra, Chianti, Kinderdijk et d'autres</li>
 <li>Records en col et profil d'altitude avec la carte du parcours</li>
 <li>Course contre le fantôme de votre meilleure sortie sur un parcours</li>
 <li>Niveaux, séries de semaines, médailles de parcours, succès et missions du mois</li>
