@@ -437,6 +437,7 @@ func _change_climb(climb: Dictionary) -> void:
 	if _climb_timed and distance >= _climb.end:
 		var result := ClimbBests.record(ClimbBests.key(route.name, _climb.start), _climb_seconds)
 		_hud.show_summit(_climb_seconds, result.best, result.new_best)
+		Recorder.note("summits", int(Recorder.ride.get("summits", 0)) + 1)
 		celebrate()
 	_climb = climb
 	_climb_seconds = 0
@@ -521,6 +522,8 @@ func _end_sprint() -> void:
 	var key := str(_sprint.length)
 	var result: Dictionary = ClimbBests.record(key, seconds, "sprints.json") if _sprint_timed \
 		else {"best": ClimbBests.best(key, "sprints.json"), "new_best": false}
+	var sprints: Dictionary = Recorder.ride.get("sprints", {"won": 0})
+	Recorder.note("sprints", {"won": int(sprints.won) + (1 if rival_time > _sprint_clock else 0), "total": _sprints.size()})
 	_hud.show_sprint("")
 	_hud.show_sprint_result(HudFormat.sprint_result(seconds, avg, peak, rival_time - _sprint_clock, result.best, result.new_best))
 	if result.new_best:

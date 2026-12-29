@@ -888,6 +888,36 @@ static func chip(parent: Control, text: String, on: bool, on_toggled: Callable) 
 	return node
 
 
+## The rider's level in a small yellow disc on the top-right corner of an avatar or rider tile.
+static func level_badge(node: Control, level: int) -> Label:
+	var disc := label(node, str(level))
+	disc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	disc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	disc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	disc.add_theme_font_override("font", font(TEXT_BOLD_FONT))
+	disc.add_theme_font_size_override("font_size", 12)
+	disc.add_theme_color_override("font_color", C.on_accent)
+	var round := box(C.accent, NONE, 9, 0)
+	round.content_margin_left = 4
+	round.content_margin_right = 4
+	disc.add_theme_stylebox_override("normal", round)
+	disc.custom_minimum_size = Vector2(18, 18)
+	disc.tooltip_text = TranslationServer.translate("Level %d") % level
+	disc.mouse_filter = Control.MOUSE_FILTER_PASS
+	disc.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	disc.position += Vector2(5, -5)
+	return disc
+
+
+## Marks a choice the rider hasn't earned yet: a lock, how to earn it, and no way to pick it.
+static func lock(node: Button, how: String) -> void:
+	node.disabled = true
+	node.icon = load("res://assets/ui/icons/lock.svg")
+	node.tooltip_text = how
+	node.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # how is already translated
+	node.text = "%s · %s" % [node.tr(node.text), how]
+
+
 ## A rider's square tile: mark (their initial, or "+") on fill, with title and detail lines under it, both already
 ## translated where they are UI text. fill null makes the faint "add" tile. The letter and corners scale with side.
 ## Returns the square button.

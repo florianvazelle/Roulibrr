@@ -205,6 +205,23 @@ func test_notes_recovered(t) -> void:
 	next.free()
 
 
+func test_progress_notes_recovered(t) -> void:
+	var rec := _recorder(t)
+	rec.note("time_of_day", "night")
+	_ride(rec, 10, {"power": 200})
+	rec.note("summits", 1)
+	rec.note("sprints", {"won": 1, "total": 3})
+	rec.note("summits", 2)
+	rec.note("workout_completed", true)
+	rec.free()
+	var next := RideRecorder.new()
+	next.current_path = DIR + "/current.jsonl"
+	var ride := next.recover()
+	t.check(ride.time_of_day == "night" and ride.summits == 2 and ride.sprints.won == 1 and ride.sprints.total == 3
+		and ride.workout_completed, "progress notes survive recovery, got %s" % [[ride.get("time_of_day"), ride.get("summits"), ride.get("sprints")]])
+	next.free()
+
+
 func test_old_file_without_notes_recovers(t) -> void:
 	t.clean(DIR)
 	var file := FileAccess.open(DIR + "/current.jsonl", FileAccess.WRITE)

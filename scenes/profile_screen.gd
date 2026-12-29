@@ -24,20 +24,90 @@ func _ready() -> void:
 	var card := VBoxContainer.new()  # no card: the tab already names what is under it
 	center.add_child(card)
 	card.custom_minimum_size.x = minf(660.0, get_viewport().get_visible_rect().size.x - 64.0)
-	var tabs := {"rider": VBoxContainer.new(), "sound": VBoxContainer.new(), "graphics": VBoxContainer.new()}
+	var tabs := {"rider": VBoxContainer.new(), "progress": VBoxContainer.new(), "sound": VBoxContainer.new(),
+		"graphics": VBoxContainer.new()}
 	for key in tabs:
 		tabs[key].add_theme_constant_override("separation", 10)
 		tabs[key].visible = key == "rider"
 		card.add_child(tabs[key])
-	UI.band_tabs(band, [["rider", "Rider"], ["sound", "Sound"], ["graphics", "Graphics"]], "rider", func(key):
+	UI.band_tabs(band, [["rider", "Rider"], ["progress", "Progress"], ["sound", "Sound"], ["graphics", "Graphics"]], "rider", func(key):
 		for other in tabs:
 			tabs[other].visible = other == key)
 	_rider_card(tabs.rider)
+	_progress_card(tabs.progress)
 	sound_card(tabs.sound, false)
 	_graphics_card(tabs.graphics, false)
 	var leave := UI.go.bind(get_tree(), "main_menu")
 	UI.footer(box, leave, "Done", leave)
 	_refresh()
+
+
+## Level, streaks, this month's mission, route badges and achievements (secret ones as "?" until earned).
+func _progress_card(list: VBoxContainer) -> void:
+	var p := Progress.current()
+	var level := UI.setting_block(list)
+	var title := UI.section(level, "")
+	title.text = tr("Level %d") % p.level
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 8
+	bar.max_value = 1.0
+	bar.step = 0.0
+	bar.value = 1.0 if p.next_xp < 0 else float(p.xp - p.level_xp) / (p.next_xp - p.level_xp)
+	bar.add_theme_stylebox_override("background", UI.box(UI.C.panel, UI.NONE, 4, 0))
+	bar.add_theme_stylebox_override("fill", UI.box(UI.C.accent, UI.NONE, 4, 0))
+	level.add_child(bar)
+	var xp := UI.label(level, "", "MutedLabel")
+	xp.text = tr("%d XP · top level") % p.xp if p.next_xp < 0 else tr("%d XP · %d to level %d") % [p.xp, p.next_xp - p.xp, p.level + 1]
+	var streak := UI.label(level, "")
+	streak.text = Progress.streak_line(p) + ("  ·  " + tr("Best streak: %d weeks") % p.best_streak if p.streak and p.best_streak > p.streak else "")
+	var mission := UI.setting_block(list)
+	var heading := UI.section(mission, "")
+	heading.text = tr("%s mission") % tr(Progress.MONTHS[p.mission.month - 1])
+	if p.mission.catch_up and not p.mission.done:
+		UI.label(mission, "Catch-up week: every stage is still open until the end of the month.", "MutedLabel") \
+			.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var today: int = Progress.local(int(Time.get_unix_time_from_system()), Time.get_time_zone_from_system().bias).day
+	for k in 3:
+		var stage: Dictionary = p.mission.stages[k]
+		var state := tr("Done") if stage.done else (tr("Opens on day %d") % stage.opens if today < stage.opens
+			else Missions.progress_text(stage))
+		_progress_row(mission, tr("Stage %d: %s") % [k + 1, tr(stage.text)], state, stage.done)
+	var badges := UI.setting_block(list)
+	UI.section(badges, "Route badges")
+	if p.badges.is_empty():
+		UI.label(badges, "Ride a route to its end to earn its badge.", "MutedLabel")
+	for id in p.badges:
+		_progress_row(badges, p.badges[id], "", true, "award")
+	var achievements := UI.setting_block(list)
+	UI.section(achievements, "Achievements")
+	for id in Progress.ACHIEVEMENTS:
+		var a: Array = Progress.ACHIEVEMENTS[id]
+		var earned: bool = id in p.achievements
+		if a[2] and not earned:
+			_progress_row(achievements, "?", "", false)
+		else:
+			_progress_row(achievements, tr(a[0]), tr(a[1]), earned)
+
+
+## One line of the Progress tab: a name and a detail, dimmed until earned.
+func _progress_row(parent: Control, text: String, detail: String, earned: bool, icon_name := "") -> void:
+	var line := UI.row(parent, 10)
+	line.modulate.a = 1.0 if earned else 0.55
+	if icon_name or earned:
+		UI.icon(line, icon_name if icon_name else "flag", UI.C.accent, 18)
+	var name_label := UI.label(line, "")
+	name_label.text = text
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # already translated (or a route name)
+	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if detail:
+		var detail_label := UI.label(line, "", "MutedLabel")
+		detail_label.text = detail
+		detail_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		detail_label.size_flags_horizontal = SIZE_EXPAND_FILL
+		detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## The rider's tile, name and values, the FTP test, units and language, then Delete when another profile exists.

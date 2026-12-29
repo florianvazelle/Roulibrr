@@ -9,6 +9,7 @@ const MAX_CHIPS := 8
 const TURN_SPEED := 0.4  # radians a second
 
 var _look := RiderLook.load_look()
+var _progress := Progress.current()  # what is unlocked
 var _rig: RiderRig
 var _bike_color_row: Control
 
@@ -51,7 +52,7 @@ func _process(delta: float) -> void:
 	_rig.update(delta, 80.0, 7.0, 150.0, Profile.data.ftp_w, 0.0, false)
 
 
-## [id, name] pairs of one field.
+## [id, name, how to unlock it or ""] of one field. A monthly jersey is named with the year it was first earned.
 func _options(field: String) -> Array:
 	if field == "bike":
 		var bikes := BikeCatalog.list()
@@ -59,8 +60,15 @@ func _options(field: String) -> Array:
 		var differ := kg.any(func(w): return w != kg[0])  # one weight for all says nothing
 		return range(bikes.size()).map(func(i):
 			var name := ("%s %s" % [bikes[i].brand, bikes[i].model]).strip_edges()
-			return [bikes[i].id, "%s · %s" % [tr(name), Profile.format_weight(kg[i])] if differ else name])
-	return RiderLook.items()[field].map(func(i): return [i.id, i.name])
+			return [bikes[i].id, "%s · %s" % [tr(name), Profile.format_weight(kg[i])] if differ else name, ""])
+	return RiderLook.items()[field].map(func(i):
+		var unlock: String = i.get("unlock", "")
+		if RiderLook.unlocked(i, _progress):
+			var month := unlock.trim_prefix("month:").to_int() if unlock.begins_with("month:") else 0
+			return [i.id, "%s %d" % [tr(i.name), _progress.jerseys[month]] if month else i.name, ""]
+		if unlock.begins_with("level:"):
+			return [i.id, i.name, tr("Reach level %d") % unlock.trim_prefix("level:").to_int()]
+		return [i.id, i.name, tr("Finish the %s mission") % tr(i.name)])
 
 
 func _chips(parent: Control, field: String, options: Array) -> void:
@@ -74,12 +82,19 @@ func _chips(parent: Control, field: String, options: Array) -> void:
 			for other in chips:
 				chips[other].set_pressed_no_signal(other == option[0])
 			_choose(field, option[0]))
+		if option[2]:
+			UI.lock(chips[option[0]], option[2])
 
 
 func _dropdown(parent: Control, field: String, options: Array) -> void:
 	var list := OptionButton.new()
+	list.fit_to_longest_item = false  # locked entries are long ("Gold · Reach level 20") and would widen the column
 	for option in options:
-		list.add_item(option[1])
+		if option[2]:
+			list.add_icon_item(load("res://assets/ui/icons/lock.svg"), "%s · %s" % [tr(option[1]), option[2]])
+			list.set_item_disabled(list.item_count - 1, true)
+		else:
+			list.add_item(option[1])
 	list.selected = maxi(options.map(func(o): return o[0]).find(_look[field]), 0)
 	list.item_selected.connect(func(index): _choose(field, options[index][0]))
 	parent.add_child(list)
@@ -87,7 +102,7 @@ func _dropdown(parent: Control, field: String, options: Array) -> void:
 
 func _choose(field: String, id: String) -> void:
 	_look[field] = id
-	RiderLook.apply(_look, _rig)
+	RiderLook.apply(_look, _rig, _progress)
 	_bike_color_row.visible = _look.bike == BikeCatalog.GENERIC
 
 
@@ -113,7 +128,7 @@ func _preview() -> Control:
 	light.rotation_degrees = Vector3(-40, 35, 0)
 	viewport.add_child(light)
 	_rig = RiderRig.new()
-	RiderLook.apply(_look, _rig)
+	RiderLook.apply(_look, _rig, _progress)
 	viewport.add_child(_rig)
 	var camera := Camera3D.new()
 	camera.fov = 40.0

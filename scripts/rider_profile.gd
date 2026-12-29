@@ -72,6 +72,7 @@ func use_profile(id: String) -> void:
 	path = dir.path_join("profile.json")
 	nudge_path = dir.path_join("ftp_nudge.json")
 	RideHistory.dir = dir.path_join("rides")
+	Progress.clear()
 	ClimbBests.dir = dir
 	RiderLook.path = dir.path_join("look.json")
 	WorkoutLibrary.store_path = dir.path_join("workouts.json")

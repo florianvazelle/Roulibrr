@@ -117,12 +117,29 @@ func test_look_falls_back_per_field(t) -> void:
 	RiderLook.path = saved
 
 
+func test_locked_colours(t) -> void:
+	var level4 := {"level": 4, "jerseys": {}}
+	var look := RiderLook.defaults()
+	look.jersey = "mint"  # level 3
+	look.pattern = "hoops"
+	look.bike_color = "teal"  # level 5
+	var worn := RiderLook.worn(look, level4)
+	t.check(worn.jersey == "mint" and worn.pattern == "hoops", "an unlocked jersey is worn with its pattern")
+	t.check(worn.bike_color == RiderLook.defaults().bike_color, "a locked bike colour shows the default")
+	t.check(look.bike_color == "teal", "the look itself keeps the locked colour")
+	look.jersey = "month_03"
+	t.check(RiderLook.worn(look, level4).jersey == RiderLook.defaults().jersey, "the March jersey needs the March mission")
+	t.check(RiderLook.worn(look, {"level": 1, "jerseys": {3: 2027}}).jersey == "month_03", "and is worn once earned")
+	var free: Array = RiderLook.items().jersey.filter(func(i): return not i.has("unlock")).map(func(i): return i.id)
+	t.check(free == ["blue", "red", "yellow", "green", "black", "white", "pink", "orange"], "every colour from before stays free")
+
+
 func test_items_follow_head_and_feet(t) -> void:
 	var rig := RiderRig.new()
 	var look := RiderLook.defaults()
 	look.head = "cap"
 	look.glasses = "sport"
-	RiderLook.apply(look, rig)
+	RiderLook.apply(look, rig, {"level": 1, "jerseys": {}})  # never the real rides of whoever runs the tests
 	for slot in ["head", "glasses", "shoes"]:
 		t.check(not rig.worn(slot).is_empty(), "%s worn" % slot)
 		for attachment: BoneAttachment3D in rig.worn(slot):

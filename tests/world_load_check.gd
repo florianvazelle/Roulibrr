@@ -13,6 +13,7 @@ func _initialize() -> void:
 	var recorder: RideRecorder = root.get_node("Recorder")
 	recorder.current_path = "user://tests/world_load/current.jsonl"  # never touch the rider's own ride files
 	ClimbBests.dir = "user://tests/world_load"
+	RideHistory.dir = "user://tests/world_load/rides"  # progress (the rider's look) reads rides from here
 	DirAccess.make_dir_recursive_absolute(ClimbBests.dir)
 	RideHistory.dir = "user://tests/world_load/rides"
 	var trainer: TrainerService = root.get_node("Trainer")

@@ -20,7 +20,23 @@
 		{"id": "black", "name": "Black", "color": "#1c1c1e"},
 		{"id": "white", "name": "White", "color": "#ececea"},
 		{"id": "pink", "name": "Pink", "color": "#e75a9a"},
-		{"id": "orange", "name": "Orange", "color": "#ef7d22"}
+		{"id": "orange", "name": "Orange", "color": "#ef7d22"},
+		{"id": "mint", "name": "Mint", "color": "#3fbf9f", "unlock": "level:3"},
+		{"id": "purple", "name": "Purple", "color": "#7b4fc9", "unlock": "level:7"},
+		{"id": "copper", "name": "Copper", "color": "#b8653a", "unlock": "level:13"},
+		{"id": "gold", "name": "Gold", "color": "#d4a72c", "unlock": "level:20"},
+		{"id": "month_01", "name": "January", "color": "#6fa8dc", "unlock": "month:01"},
+		{"id": "month_02", "name": "February", "color": "#9b1b30", "unlock": "month:02"},
+		{"id": "month_03", "name": "March", "color": "#7cbf3a", "unlock": "month:03"},
+		{"id": "month_04", "name": "April", "color": "#b39ddb", "unlock": "month:04"},
+		{"id": "month_05", "name": "May", "color": "#f07f6a", "unlock": "month:05"},
+		{"id": "month_06", "name": "June", "color": "#4fc3f7", "unlock": "month:06"},
+		{"id": "month_07", "name": "July", "color": "#ffb300", "unlock": "month:07"},
+		{"id": "month_08", "name": "August", "color": "#8e7cc3", "unlock": "month:08"},
+		{"id": "month_09", "name": "September", "color": "#7b2d43", "unlock": "month:09"},
+		{"id": "month_10", "name": "October", "color": "#d9661f", "unlock": "month:10"},
+		{"id": "month_11", "name": "November", "color": "#546e7a", "unlock": "month:11"},
+		{"id": "month_12", "name": "December", "color": "#1b5e20", "unlock": "month:12"}
 	],
 	"pattern": [
 		{"id": "plain", "name": "Plain"},
@@ -52,6 +68,9 @@
 		{"id": "black", "name": "Black", "color": "#202024"},
 		{"id": "white", "name": "White", "color": "#ececea"},
 		{"id": "green", "name": "Green", "color": "#2e8b57"},
-		{"id": "orange", "name": "Orange", "color": "#ef7d22"}
+		{"id": "orange", "name": "Orange", "color": "#ef7d22"},
+		{"id": "teal", "name": "Teal", "color": "#1f8a8a", "unlock": "level:5"},
+		{"id": "purple", "name": "Purple", "color": "#7b4fc9", "unlock": "level:10"},
+		{"id": "copper", "name": "Copper", "color": "#b8653a", "unlock": "level:16"}
 	]
 }

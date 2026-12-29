@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await _arrows_and_enter()
 	await _click_keeps_no_focus_look()
 	await _recovery_modal()
+	await _report_progress()
 	await _ride_modes()
 	await _free_ride_erg()
 	await _workout_editor_keys()
@@ -414,6 +415,36 @@ func _press(modal: Control, text: String) -> void:
 		if b is Button and b.text == TranslationServer.translate(text).to_upper():
 			b.pressed.emit()
 	await create_timer(0.4).timeout
+
+
+## The report lists what saving a new ride earns, says when a simulated ride doesn't count, and shows nothing from History.
+func _report_progress() -> void:
+	TranslationServer.set_locale("en")
+	var saved_dir := RideHistory.dir
+	RideHistory.dir = DIR + "/progress"  # an empty history, never the rider's own
+	DirAccess.make_dir_recursive_absolute(RideHistory.dir)
+	var ride := RideRecorder.new_ride(1000, 200)
+	for i in 6000:  # 60 km: level 2
+		RideRecorder.append_sample(ride, {"t": i, "speed": 10.0, "power": 200})
+	ride.elapsed = 6000
+	ride.trainer = "kickr"
+	RideMetrics.finalize(ride)
+	var texts := func(mode: String) -> Array:
+		var report_script = load("res://scenes/ride_report.gd")  # untyped: RideReport names autoloads
+		report_script.pending = {"ride": ride, "mode": mode, "note": ""}
+		var report: Control = load("res://scenes/ride_report.tscn").instantiate()
+		root.add_child(report)
+		await process_frame
+		var found := report.find_children("*", "Label", true, false).map(func(l): return l.text)
+		report.free()
+		return found
+	var after: Array = await texts.call("after_ride")
+	check("Level 2" in after and "+1200 XP" in after, "a new ride lists its XP and level: %s" % [after.filter(func(t): return "XP" in t)])
+	check(not (await texts.call("history")).any(func(t): return "XP" in t), "a ride from History lists nothing")
+	ride.trainer = "simulated"
+	var simulated: Array = await texts.call("after_ride")
+	check(OS.is_debug_build() or simulated.any(func(t): return "doesn't count" in t), "a simulated ride doesn't count in a release build")
+	RideHistory.dir = saved_dir
 
 
 ## The unfinished ride modal: Esc keeps the file for next launch, Save stores it, Discard drops it.

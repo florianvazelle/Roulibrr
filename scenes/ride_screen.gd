@@ -862,6 +862,7 @@ func _on_start() -> void:
 	Recorder.start(Profile.data.ftp_w)
 	var device = Trainer.main_device()
 	Recorder.note("trainer", device.id if device is BleDevice else "simulated")
+	Recorder.note("time_of_day", Profile.data.time_of_day)  # fixed once pedalling starts
 	if _route:
 		Recorder.note("route", _route.name)
 		Recorder.note("route_id", RouteLibrary.selected_id)
@@ -884,6 +885,7 @@ func _start_workout(note := {}) -> void:
 	Audio.watch_workout(_player, Recorder)
 	_player.block_changed.connect(Trainer.vibrate.bind(ObcButtons.DOUBLE_PULSE))
 	_player.completed.connect(Trainer.vibrate.bind(ObcButtons.SUCCESS))
+	_player.completed.connect(Recorder.note.bind("workout_completed", true))  # before finish_ride saves it
 	_player.completed.connect(finish_ride.bind(tr("Workout complete.")))
 	_player.block_changed.connect(_block_changed)
 	_note_workout()

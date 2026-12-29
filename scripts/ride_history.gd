@@ -4,13 +4,25 @@ class_name RideHistory
 static var dir := "user://rides"
 
 
-## Index entries, newest first. Rebuilt from the ride files if the index is missing or broken.
+## Index entries, newest first. Rebuilt from the ride files if the index is missing or broken; entries
+## with older ride facts (RideFacts.VERSION) are brought up to date from their files once.
 static func list() -> Array:
 	var index = JsonFile.read(dir.path_join("index.json"))
-	return index if index is Array else _rebuild_index()
+	if not index is Array:
+		return _rebuild_index()
+	var stale := false
+	for k in index.size():
+		if not index[k].get("unreadable", false) and index[k].get("facts_v") != RideFacts.VERSION:
+			var ride = load_ride(index[k].id)
+			index[k] = _entry(ride) if ride and ride.has("summary") else {"id": index[k].id, "start": index[k].start, "unreadable": true}
+			stale = true
+	if stale:
+		_write_index(index)
+	return index
 
 
 static func save(ride: Dictionary) -> Error:
+	Progress.clear()
 	var err := JsonFile.write(_path(ride.id), ride)
 	if err != OK:
 		return err
@@ -26,6 +38,7 @@ static func load_ride(id: String) -> Variant:
 
 
 static func delete(id: String) -> Error:
+	Progress.clear()
 	if FileAccess.file_exists(_path(id)):
 		var err := DirAccess.remove_absolute(_path(id))
 		if err != OK:
@@ -45,7 +58,8 @@ static func title(ride: Dictionary) -> String:
 static func _entry(ride: Dictionary) -> Dictionary:
 	var s: Dictionary = ride.summary
 	return {"id": ride.id, "start": ride.start, "title": title(ride), "moving_time": s.moving_time, "distance": s.distance,
-		"avg_power": s.avg_power, "tss": s.tss, "has_positions": GpxWriter.has_positions(ride)}
+		"avg_power": s.avg_power, "tss": s.tss, "has_positions": GpxWriter.has_positions(ride),
+		"facts": RideFacts.of(ride), "facts_v": RideFacts.VERSION}
 
 
 static func _write_index(index: Array) -> Error:

@@ -623,3 +623,75 @@ Still the default,Valeur par défaut,Noch der Standardwert,Sigue el valor por de
 Hold,Maintenir,Halten,Mantén,Tieni,Segurar,Houd
 Hold to skip,Maintenez pour passer,Halten zum Überspringen,Mantén para saltar,Tieni premuto per saltare,Mantenha para saltar,Ingedrukt houden om over te slaan
 ERG off,ERG désactivé,ERG aus,ERG desactivado,ERG disattivo,ERG desligado,ERG uit
+Mint,Menthe,Minze,Menta,Menta,Menta,Mint
+Copper,Cuivre,Kupfer,Cobre,Rame,Cobre,Koper
+Gold,Or,Gold,Oro,Oro,Dourado,Goud
+Teal,Bleu canard,Petrol,Verde azulado,Verde petrolio,Verde-azulado,Blauwgroen
+Reach level %d,Atteindre le niveau %d,Erreiche Level %d,Llega al nivel %d,Raggiungi il livello %d,Chegue ao nível %d,Bereik niveau %d
+Finish the %s mission,Terminer la mission : %s,Mission abschließen: %s,Completa la misión: %s,Completa la missione: %s,Conclua a missão: %s,Voltooi de missie: %s
+Level %d,Niveau %d,Level %d,Nivel %d,Livello %d,Nível %d,Niveau %d
+%d XP · top level,%d XP · niveau maximum,%d XP · höchstes Level,%d XP · nivel máximo,%d XP · livello massimo,%d XP · nível máximo,%d XP · hoogste niveau
+%d XP · %d to level %d,%d XP · encore %d pour le niveau %d,%d XP · noch %d bis Level %d,%d XP · faltan %d para el nivel %d,%d XP · mancano %d al livello %d,%d XP · faltam %d para o nível %d,%d XP · nog %d tot niveau %d
+1-week streak,Série d'une semaine,1 Woche in Folge,Racha de 1 semana,Serie di 1 settimana,Série de 1 semana,Reeks van 1 week
+%d-week streak,Série de %d semaines,%d Wochen in Folge,Racha de %d semanas,Serie di %d settimane,Série de %d semanas,Reeks van %d weken
+Best streak: %d weeks,Meilleure série : %d semaines,Beste Serie: %d Wochen,Mejor racha: %d semanas,Serie migliore: %d settimane,Melhor série: %d semanas,Beste reeks: %d weken
+Best streak: 1 week,Meilleure série : 1 semaine,Beste Serie: 1 Woche,Mejor racha: 1 semana,Serie migliore: 1 settimana,Melhor série: 1 semana,Beste reeks: 1 week
+Ride 20 minutes this week to start a streak,Roulez 20 minutes cette semaine pour lancer une série,"Fahr diese Woche 20 Minuten, um eine Serie zu starten",Rueda 20 minutos esta semana para empezar una racha,Pedala 20 minuti questa settimana per iniziare una serie,Pedale 20 minutos esta semana para começar uma série,Rijd deze week 20 minuten om een reeks te beginnen
+Mission complete,Mission terminée,Mission abgeschlossen,Misión completada,Missione completata,Missão concluída,Missie voltooid
+Mission: %d of 3,Mission : %d sur 3,Mission: %d von 3,Misión: %d de 3,Missione: %d di 3,Missão: %d de 3,Missie: %d van 3
+catch-up week,semaine de rattrapage,Nachholwoche,semana de recuperación,settimana di recupero,semana de recuperação,inhaalweek
++%d XP,+%d XP,+%d XP,+%d XP,+%d XP,+%d XP,+%d XP
+New colour in My rider: %s,Nouvelle couleur dans Mon cycliste : %s,Neue Farbe in Mein Fahrer: %s,Nuevo color en Mi ciclista: %s,Nuovo colore in Il mio ciclista: %s,Nova cor em O meu ciclista: %s,Nieuwe kleur in Mijn renner: %s
+This week counts: %d-week streak,Cette semaine compte : série de %d semaines,Diese Woche zählt: %d Wochen in Folge,Esta semana cuenta: racha de %d semanas,Questa settimana conta: serie di %d settimane,Esta semana conta: série de %d semanas,Deze week telt: reeks van %d weken
+This week counts: 1-week streak,Cette semaine compte : série d'une semaine,Diese Woche zählt: 1 Woche in Folge,Esta semana cuenta: racha de 1 semana,Questa settimana conta: serie di 1 settimana,Esta semana conta: série de 1 semana,Deze week telt: reeks van 1 week
+Route badge: %s,Badge de parcours : %s,Streckenabzeichen: %s,Insignia de ruta: %s,Distintivo del percorso: %s,Emblema de percurso: %s,Routebadge: %s
+Achievement: %s,Succès : %s,Erfolg: %s,Logro: %s,Obiettivo raggiunto: %s,Conquista: %s,Prestatie: %s
+Mission stage %d done: %s,Étape %d de la mission terminée : %s,Missionsetappe %d geschafft: %s,Etapa %d de la misión completada: %s,Tappa %d della missione completata: %s,Etapa %d da missão concluída: %s,Missie-etappe %d voltooid: %s
+%s mission complete: a new jersey colour in My rider,Mission terminée (%s) : une nouvelle couleur de maillot dans Mon cycliste,Mission abgeschlossen (%s): eine neue Trikotfarbe in Mein Fahrer,Misión completada (%s): un nuevo color de maillot en Mi ciclista,Missione completata (%s): un nuovo colore di maglia in Il mio ciclista,Missão concluída (%s): uma nova cor de camisola em O meu ciclista,Missie voltooid (%s): een nieuwe shirtkleur in Mijn renner
+This ride doesn't count towards progress: it used the simulated trainer.,Cette sortie ne compte pas pour la progression : elle a utilisé le home trainer simulé.,Diese Fahrt zählt nicht für den Fortschritt: Sie nutzte den simulierten Trainer.,Esta salida no cuenta para el progreso: usó el rodillo simulado.,Questa uscita non conta per i progressi: ha usato il rullo simulato.,Esta pedalada não conta para o progresso: usou o rolo simulado.,Deze rit telt niet mee voor de voortgang: hij gebruikte de gesimuleerde trainer.
+Progress,Progression,Fortschritt,Progreso,Progressi,Progresso,Voortgang
+%s mission,Mission : %s,Mission: %s,Misión: %s,Missione: %s,Missão: %s,Missie: %s
+Catch-up week: every stage is still open until the end of the month.,Semaine de rattrapage : toutes les étapes restent ouvertes jusqu'à la fin du mois.,Nachholwoche: Alle Etappen sind noch bis zum Monatsende offen.,Semana de recuperación: todas las etapas siguen abiertas hasta fin de mes.,Settimana di recupero: tutte le tappe restano aperte fino a fine mese.,Semana de recuperação: todas as etapas continuam abertas até ao fim do mês.,Inhaalweek: alle etappes blijven open tot het einde van de maand.
+Opens on day %d,Ouvre le %d,Ab dem %d. offen,Se abre el día %d,Si apre il giorno %d,Abre no dia %d,Opent op dag %d
+Stage %d: %s,Étape %d : %s,Etappe %d: %s,Etapa %d: %s,Tappa %d: %s,Etapa %d: %s,Etappe %d: %s
+Route badges,Badges de parcours,Streckenabzeichen,Insignias de ruta,Distintivi dei percorsi,Emblemas de percurso,Routebadges
+Ride a route to its end to earn its badge.,Roulez un parcours jusqu'au bout pour gagner son badge.,"Fahr eine Strecke bis zum Ende, um ihr Abzeichen zu verdienen.",Completa una ruta hasta el final para ganar su insignia.,Percorri un percorso fino alla fine per ottenere il suo distintivo.,Faça um percurso até ao fim para ganhar o seu emblema.,Rijd een route tot het einde om de badge te verdienen.
+Achievements,Succès,Erfolge,Logros,Obiettivi raggiunti,Conquistas,Prestaties
+First pedal strokes,Premiers coups de pédale,Erste Pedaltritte,Primeras pedaladas,Prime pedalate,Primeiras pedaladas,Eerste pedaalslagen
+Save a first ride,Enregistrer une première sortie,Eine erste Fahrt speichern,Guarda una primera salida,Salva una prima uscita,Guarde uma primeira pedalada,Sla een eerste rit op
+Century,Centurion,Hunderter,Centenario,Centone,Centena,Honderd
+Ride 100 km in one ride,Rouler 100 km en une sortie,100 km in einer Fahrt fahren,Recorre 100 km en una salida,Percorri 100 km in un'uscita,Percorra 100 km numa pedalada,Rijd 100 km in één rit
+Mountain goat,Chamois,Bergziege,Cabra montés,Stambecco,Cabra-montesa,Berggeit
+"Climb 1,000 m in one ride",Grimper 1 000 m en une sortie,1.000 Hm in einer Fahrt klettern,Sube 1000 m en una salida,Sali per 1000 m in un'uscita,Suba 1000 m numa pedalada,Klim 1000 m in één rit
+Grand tour,Grand tour,Große Rundfahrt,Gran vuelta,Grande giro,Grande volta,Grote ronde
+"Cross fields, forest, vineyard and mountain in one ride","Traverser champs, forêt, vignes et montagne en une sortie","Felder, Wald, Weinberge und Berge in einer Fahrt durchqueren","Atraviesa campos, bosque, viñedos y montaña en una salida","Attraversa campi, bosco, vigneti e montagna in un'uscita","Atravesse campos, floresta, vinhas e montanha numa pedalada","Doorkruis velden, bos, wijngaarden en bergen in één rit"
+Night owl,Oiseau de nuit,Nachteule,Ave nocturna,Nottambulo,Ave noturna,Nachtuil
+Ride a route at night,Rouler un parcours de nuit,Eine Strecke bei Nacht fahren,Recorre una ruta de noche,Percorri un percorso di notte,Faça um percurso à noite,Rijd een route in de nacht
+Know your numbers,Connais tes chiffres,Kenne deine Zahlen,Conoce tus números,Conosci i tuoi numeri,Conheça os seus números,Ken je cijfers
+Finish an FTP test,Terminer un test FTP,Einen FTP-Test abschließen,Completa un test FTP,Completa un test FTP,Conclua um teste FTP,Voltooi een FTP-test
+Sprinter,Sprinteur,Sprinter,Velocista,Velocista,Sprinter,Sprinter
+Win every sprint of a ride with at least 3 sprints,Gagner tous les sprints d'une sortie qui en compte au moins 3,Alle Sprints einer Fahrt mit mindestens 3 Sprints gewinnen,Gana todos los sprints de una salida con al menos 3,Vinci tutti gli sprint di un'uscita con almeno 3 sprint,Ganhe todos os sprints de uma pedalada com pelo menos 3,Win alle sprints van een rit met minstens 3 sprints
+Structured,Structuré,Strukturiert,Estructurado,Strutturato,Estruturado,Gestructureerd
+Complete 10 workouts,Terminer 10 séances,10 Workouts abschließen,Completa 10 entrenamientos,Completa 10 allenamenti,Conclua 10 treinos,Voltooi 10 trainingen
+Regular,Régulier,Regelmäßig,Constante,Costante,Regular,Vaste waarde
+Reach a 4-week streak,Atteindre une série de 4 semaines,4 Wochen in Folge erreichen,Llega a una racha de 4 semanas,Raggiungi una serie di 4 settimane,Chegue a uma série de 4 semanas,Bereik een reeks van 4 weken
+Seasoned,Aguerri,Erfahren,Veterano,Veterano,Veterano,Doorgewinterd
+Ride 12 weeks in a row,Rouler 12 semaines d'affilée,12 Wochen in Folge fahren,Rueda 12 semanas seguidas,Pedala per 12 settimane di fila,Pedale 12 semanas seguidas,Rijd 12 weken op rij
+"1,000 km",1 000 km,1.000 km,1000 km,1000 km,1000 km,1000 km
+"Ride 1,000 km in total",Rouler 1 000 km au total,Insgesamt 1.000 km fahren,Recorre 1000 km en total,Percorri 1000 km in totale,Percorra 1000 km no total,Rijd in totaal 1000 km
+Halfway there,À mi-chemin,Halbzeit,A medio camino,A metà strada,A meio caminho,Halverwege
+Reach level 10,Atteindre le niveau 10,Level 10 erreichen,Llega al nivel 10,Raggiungi il livello 10,Chegue ao nível 10,Bereik niveau 10
+Christmas spirit,Esprit de Noël,Weihnachtsstimmung,Espíritu navideño,Spirito natalizio,Espírito natalício,Kerstsfeer
+Ride on 25 December,Rouler le 25 décembre,Am 25. Dezember fahren,Rueda el 25 de diciembre,Pedala il 25 dicembre,Pedale a 25 de dezembro,Rijd op 25 december
+Midnight rider,Rouleur de minuit,Mitternachtsfahrer,Ciclista de medianoche,Ciclista di mezzanotte,Ciclista da meia-noite,Middernachtrijder
+Ride through midnight,Rouler au passage de minuit,Über Mitternacht hinaus fahren,Rueda pasada la medianoche,Pedala oltre la mezzanotte,Pedale para lá da meia-noite,Rijd door middernacht heen
+Ventoux by moonlight,Ventoux au clair de lune,Ventoux im Mondschein,El Ventoux a la luz de la luna,Ventoux al chiaro di luna,Ventoux ao luar,Ventoux bij maanlicht
+Finish Mont Ventoux at night,Terminer le mont Ventoux de nuit,Den Mont Ventoux bei Nacht beenden,Completa el Mont Ventoux de noche,Completa il Mont Ventoux di notte,Conclua o Mont Ventoux à noite,Voltooi de Mont Ventoux in de nacht
+Ride 100 km,Rouler 100 km,100 km fahren,Recorre 100 km,Percorri 100 km,Percorra 100 km,Rijd 100 km
+"Climb 1,000 m",Grimper 1 000 m,1.000 Hm klettern,Sube 1000 m,Sali per 1000 m,Suba 1000 m,Klim 1000 m
+Ride 3 hours,Rouler 3 heures,3 Stunden fahren,Rueda 3 horas,Pedala per 3 ore,Pedale 3 horas,Rijd 3 uur
+Ride on 3 different days,Rouler 3 jours différents,An 3 verschiedenen Tagen fahren,Rueda 3 días distintos,Pedala in 3 giorni diversi,Pedale em 3 dias diferentes,Rijd op 3 verschillende dagen
+Complete a Sweet Spot workout,Terminer une séance Sweet Spot,Ein Sweet-Spot-Workout abschließen,Completa un entrenamiento Sweet Spot,Completa un allenamento Sweet Spot,Conclua um treino Sweet Spot,Voltooi een Sweet Spot-training
+Complete a Threshold or VO2max workout,Terminer une séance Seuil ou VO2max,Ein Schwellen- oder VO2max-Workout abschließen,Completa un entrenamiento de umbral o VO2max,Completa un allenamento di soglia o VO2max,Conclua um treino de limiar ou VO2max,Voltooi een drempel- of VO2max-training
+Finish any route,Terminer un parcours,Eine beliebige Strecke abschließen,Completa cualquier ruta,Completa un percorso qualsiasi,Conclua um percurso qualquer,Voltooi een route naar keuze
+Reach 2 summits from their foot,Atteindre 2 sommets depuis leur pied,2 Gipfel vom Fuß aus erreichen,Alcanza 2 cimas desde el pie,Raggiungi 2 vette partendo dai piedi,Chegue a 2 cumes desde o sopé,Bereik 2 toppen vanaf de voet

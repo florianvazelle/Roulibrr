@@ -6,6 +6,7 @@ static var _asked := false
 
 var _menu: VBoxContainer
 var _wordmark: Label
+var _streak: HFlowContainer  # the week streak and the mission
 var _tagline: Label
 var _corner_bottom: HBoxContainer
 var _hints: HBoxContainer
@@ -61,6 +62,7 @@ func _ready() -> void:
 	_wordmark.add_theme_constant_override("shadow_offset_y", 5)
 	_tagline = UI.label(_menu, "Indoor cycling, fully offline.", "MutedLabel")
 	_tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress_line(_menu)
 	var saved := RideHistory.list().size()
 	if Profile.ftp_nudge_due(saved) and FirstRunTour.step != "ftp":
 		_ftp_nudge(_menu, saved)
@@ -102,6 +104,7 @@ func _fit() -> void:
 	_wordmark.add_theme_font_size_override("font_size", 40 if compact else 76)
 	_wordmark.visible = not (compact and _nudge)  # the reminder needs its room
 	_tagline.visible = not compact
+	_streak.visible = not compact
 	_menu.add_theme_constant_override("separation", 6 if compact else 10)
 	for b in _menu.get_children():
 		if b is Button:
@@ -180,6 +183,19 @@ func _install_hint() -> void:
 	UI.square_button(hint, "×", func():
 		Graphics.set_value("install_hint_shown", GraphicsService.INSTALL_HINT_LAUNCHES)
 		hint.queue_free())
+
+
+## The week streak and this month's mission, under the tagline; Profile's Progress tab has the details.
+func _progress_line(parent: Control) -> void:
+	var p := Progress.current()
+	_streak = HFlowContainer.new()  # wraps, so long languages don't widen the menu
+	_streak.alignment = FlowContainer.ALIGNMENT_CENTER
+	_streak.add_theme_constant_override("h_separation", 16)
+	parent.add_child(_streak)
+	for part in [["flame", p.streak > 0, Progress.streak_line(p)], ["flag", p.mission.done, Progress.mission_line(p)]]:
+		var line := UI.row(_streak, 6)
+		UI.icon(line, part[0], UI.C.accent if part[1] else UI.C.muted, 18)
+		UI.label(line, "", "MutedLabel").text = part[2]
 
 
 ## The demo choice: free ride, a workout or a climb, on the simulated trainer, never saved.
@@ -307,6 +323,9 @@ func _fill_rider() -> void:
 	tile.mouse_filter = MOUSE_FILTER_IGNORE  # the button around it takes the press
 	tile.focus_mode = FOCUS_NONE
 	tile.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
+	var badge := UI.level_badge(tile, Progress.current().level)
+	badge.mouse_filter = MOUSE_FILTER_IGNORE
+	badge.position.y += 2.0  # inside the row's button
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER

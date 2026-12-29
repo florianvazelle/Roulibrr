@@ -52,8 +52,30 @@ static func save(look: Dictionary) -> void:
 		push_error("Cannot save the rider's look: %s" % error_string(err))
 
 
+## Whether the rider has an item: items with an "unlock" ("level:5", "month:03") are earned through Progress.
+static func unlocked(entry: Dictionary, progress: Dictionary) -> bool:
+	var unlock: String = entry.get("unlock", "")
+	if unlock.begins_with("level:"):
+		return progress.level >= unlock.trim_prefix("level:").to_int()
+	if unlock.begins_with("month:"):
+		return progress.jerseys.has(unlock.trim_prefix("month:").to_int())
+	return true
+
+
+## The look as it shows: an item the rider hasn't unlocked (or no longer has) shows as that field's default.
+## The saved look keeps it, so earning it again brings it back.
+static func worn(look: Dictionary, progress: Dictionary) -> Dictionary:
+	var shown := look.duplicate()
+	for field in FIELDS:
+		if not unlocked(item(field, look[field]), progress):
+			shown[field] = items()[field][0].id
+	return shown
+
+
 ## Dresses a rider rig: bike, colours, head item and glasses. The frame colour only applies to the generic bike.
-static func apply(look: Dictionary, rig: RiderRig) -> void:
+## progress: what is unlocked; the active profile's (Progress.current()) when not given.
+static func apply(look: Dictionary, rig: RiderRig, progress: Variant = null) -> void:
+	look = worn(look, progress if progress != null else Progress.current())
 	rig.set_bike(look.bike)
 	rig.set_color("jersey", Color(item("jersey", look.jersey).color), look.pattern)
 	for field in ["shorts", "shoes", "skin"]:

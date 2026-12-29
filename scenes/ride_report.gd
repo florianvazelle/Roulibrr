@@ -44,6 +44,8 @@ func _ready() -> void:
 		var tile := UI.card(numbers)
 		tile.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 		UI.metric(tile, big[0], big[1], size).set_value(big[2])
+	if _mode == "after_ride":
+		_progress(content)
 	var estimate := RideMetrics.ramp_ftp(_ride)
 	if estimate:
 		_ftp_card(UI.card(content), estimate)
@@ -95,6 +97,32 @@ func _ready() -> void:
 		UI.footer(page, discard, "Save", _save)
 	else:
 		UI.footer(page, UI.go.bind(get_tree(), "history_screen"))
+
+
+## What saving this ride earns: progress with it minus progress without it. Nothing is earned until it is saved.
+func _progress(content: VBoxContainer) -> void:
+	var facts := RideFacts.of(_ride)
+	if not facts.counted:
+		UI.label(content, "This ride doesn't count towards progress: it used the simulated trainer.", "MutedLabel") \
+			.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return
+	var now := int(Time.get_unix_time_from_system())
+	var bias: int = Time.get_time_zone_from_system().bias
+	var saved := RideHistory.list().filter(func(e): return e.has("facts") and e.id != _ride.id).map(func(e): return e.facts)
+	var before := Progress.of(saved, now, bias)
+	var after := Progress.of(saved + [facts], now, bias)
+	var gain := Progress.gained(before, after)
+	var card := UI.card(content)
+	UI.section(card, "Progress")
+	for line in Progress.gain_lines(gain, before, after):
+		var words := UI.label(card, "")
+		words.text = line
+		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if (gain.level or gain.mission_done) and UI.motion_ok(self):  # a moment worth a little pop
+		var panel := card.get_parent() as Control
+		panel.resized.connect(func(): panel.pivot_offset = panel.size / 2.0, CONNECT_ONE_SHOT)
+		panel.scale = Vector2(0.94, 0.94)
+		UI.tween(panel).tween_property(panel, "scale", Vector2.ONE, UI.SLOW).set_trans(Tween.TRANS_BACK)
 
 
 ## Ramp test result: the estimate, how it was worked out, the change from the profile FTP, and Use as FTP.
