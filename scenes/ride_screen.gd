@@ -2,6 +2,7 @@ extends Control
 ## The ride HUD: metrics card, controls and mode card, banner, lap card, chart strip, and the finish card.
 ## Always shown over the 3D world: a route, or the generated road for indoor rides and workouts.
 
+signal fast_pressed  # F4 in a debug build, with the debug view shown
 signal camera_pressed
 signal view_picked(index: int)  # a controller names the view
 signal time_of_day_changed
@@ -110,6 +111,7 @@ var _idle_s := 0.0
 var _layout_compact := false
 var _page: VBoxContainer
 var _overlay: VBoxContainer
+var fast := false  # set by the world, for the debug view
 var _debug_label: Label  # the F3 debug view: virtual shifting, what the trainer was last told, which trainer
 var _overlay_top: Control  # spacers that keep the floating controls below the top row and the message above the bottom
 var _overlay_bottom: Control
@@ -638,7 +640,7 @@ func _process(_delta: float) -> void:
 	if _debug_label.is_visible_in_tree():
 		_debug_label.text = HudFormat.shifting_line(Trainer.gears_off_reason(), Trainer.gear) + "\n" \
 			+ HudFormat.trainer_command(Trainer._last_sent, Trainer.Mode.keys()[Trainer.mode], Trainer.road_grade) \
-			+ "\n" + _trainer_name.text
+			+ "\n" + _trainer_name.text + ("\nF4: fast move %s" % ("on" if fast else "off") if OS.is_debug_build() else "")
 	if Recorder.state == RideRecorder.State.IDLE and RideRecorder.is_pedalling(v) and _settings == null:
 		_on_start()
 	var s: Dictionary = Recorder.ride.get("samples", {})
@@ -1016,6 +1018,9 @@ func _do_action(action: String) -> void:
 		_toggle_keys()
 	elif action == "debug":
 		_debug_label.get_parent().visible = not _debug_label.get_parent().visible
+	elif action == "fast":
+		if OS.is_debug_build() and _debug_label.is_visible_in_tree():
+			fast_pressed.emit()
 	elif action == "camera":
 		if value < 0:
 			camera_pressed.emit()

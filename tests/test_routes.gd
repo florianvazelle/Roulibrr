@@ -187,6 +187,29 @@ func test_climbs(t) -> void:
 		t.check(big.size() >= 1, "%s has a climb over 1000 m" % id)
 
 
+func test_climb_categories(t) -> void:
+	for c in [[800.0, "HC"], [799.9, "1"], [640.0, "1"], [639.9, "2"], [320.0, "2"], [319.9, "3"], [160.0, "3"], [159.9, "4"], [80.0, "4"], [79.9, ""]]:
+		t.check(Route.climb_category(c[0]) == c[1], "%.1f m gained is \"%s\", got \"%s\"" % [c[0], c[1], Route.climb_category(c[0])])
+	var alpe := RouteLibrary.load_route("alpe-dhuez").climbs().map(func(c): return Route.climb_category(c.gain))
+	t.check("HC" in alpe, "Alpe d'Huez is HC, got %s" % [alpe])
+
+
+## 400 m up (category 2), 20 m down, 100 m up (4) right behind it, 20 m down, then 200 m up (3) far away at the very end.
+func test_climb_badges(t) -> void:
+	var profile := ElevationProfile.new()
+	profile.route = _profile_route(60000.0, func(d): return clampf(d - 2000.0, 0.0, 5000.0) * 0.08 - clampf(d - 7000.0, 0.0, 400.0) * 0.05 \
+		+ clampf(d - 7400.0, 0.0, 1000.0) * 0.1 - clampf(d - 57000.0, 0.0, 500.0) * 0.04 + clampf(d - 57500.0, 0.0, 2500.0) * 0.08)
+	profile.custom_minimum_size = Vector2.ZERO
+	profile.size = Vector2(200, 18)
+	var badges := profile.badges()
+	t.check(badges.map(func(b): return b.category) == ["2", "3"], "the harder of two close climbs keeps its badge, got %s" % [badges])
+	t.check(badges.all(func(b): return Rect2(Vector2.ZERO, profile.size).encloses(b.rect)), "badges inside an 18 px graph, got %s" % [badges])
+	t.check(profile.accessibility_description.contains("2, 4, 3"), "all three described, got %s" % profile.accessibility_description)
+	profile.size = Vector2(1200, 64)
+	t.check(profile.badges().size() == 3, "room for all three when wide, got %s" % [profile.badges()])
+	profile.free()
+
+
 func test_sprints(t) -> void:
 	var flat := _profile_route(23000.0, func(_d): return 0.0)
 	var ok := true

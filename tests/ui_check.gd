@@ -277,9 +277,69 @@ func _route_editor_keys() -> void:
 	check(not map._crosshair and map.has_focus(), "Esc gives the arrows back, the map keeps the focus")
 	await _key("ui_down")
 	check(not map.has_focus(), "then Down leaves the map")
+	await _route_editor_search(editor, map)
 	editor.free()
 	RidePacks.dir = "user://test/no-packs"
 	RidePacks._changed()
+
+
+## Type, pick, the map goes there and the route keeps its points.
+func _route_editor_search(editor, map: RouteDrawMap) -> void:
+	var points: int = editor._draft.points.size()
+	var type := func(text: String) -> void:
+		editor._search.grab_focus()
+		editor._search.edit()
+		editor._search.clear()
+		for letter in text:
+			var key := InputEventKey.new()
+			key.keycode = OS.find_keycode_from_string(letter)
+			key.unicode = letter.unicode_at(0)
+			key.pressed = true
+			Input.parse_input_event(key)
+			await process_frame
+	map.fit([45.05, 6.05, 45.55, 6.55])  # not centred on Testville
+	var scale := map.scale_px
+	await type.call("tst+-")
+	check(editor._results.visible and editor._search.text == "tst+-" and map.scale_px == scale, "typing + and - never zooms the map")
+	await type.call("testvile")
+	check(editor._rows.get_child_count() == 1 and editor._rows.get_child(0) is Button, "a typo still finds the village")
+	await _key("ui_cancel")
+	check(not editor._results.visible and editor._search.has_focus(), "Esc closes the list and stays in the editor")
+	await type.call("zzzz")
+	check(editor._rows.get_child(0) is Label and editor._rows.get_child(0).text == "No places found", "nothing found is said")
+	editor._on_tap(45.5, 6.4)
+	check(not editor._results.visible and editor._draft.points.size() == points, "a tap on the map closes the list, no point")
+	await type.call("test")
+	await _key("ui_down")
+	check(editor._rows.get_child(0).has_focus(), "Down moves into the list")
+	await _key("ui_up")
+	check(editor._search.has_focus() and editor._results.visible, "Up goes back to the field")
+	await _key("ui_down")
+	await _key("ui_accept")
+	check(not editor._results.visible and map.has_focus(), "Enter picks the place and gives the map the focus")
+	var held := InputEventKey.new()
+	held.keycode = KEY_ENTER
+	held.pressed = true
+	held.echo = true
+	map._gui_input(held)
+	check(not map._crosshair, "Enter still held doesn't take the map")
+	await create_timer(RouteDrawMap.SETTLE + 0.2).timeout
+	check(map.centre.distance_to(Vector2(45.5, 6.5)) < 1e-4 and map.fine and map._picked.name == "Testville", "on Testville, every road: %s" % map.centre)
+	var a := map.area()
+	check(absf(Route.haversine(45.5, a[1], 45.5, a[3]) - 10000.0) < 200.0, "about 10 km wide")
+	map.fit([45.05, 6.05, 45.55, 6.55])  # not centred on Testville
+	await type.call("test")
+	editor._search.release_focus()
+	editor._search.edit(true)  # as after a click: typing, with the focus hidden
+	check(editor._search.is_editing() and not editor._search.has_focus(true), "the field's focus is hidden")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	Input.parse_input_event(enter)
+	await process_frame
+	await process_frame
+	check(map.centre.distance_to(Vector2(45.5, 6.5)) < 1e-4, "Enter in the field picks the first place: %s" % map.centre)
+	check(editor._draft.points.size() == points, "searching never adds a point")
 
 
 const DIR := "user://tests/ui_check"

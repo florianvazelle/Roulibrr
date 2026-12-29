@@ -26,6 +26,7 @@ const LOAD_CHUNKS := 0.95
 const PROPS_PER_FRAME := 4
 ## Frames drawn behind the loading cover before it lifts, so the first visible frames don't stall on shader compiles.
 const WARMUP_FRAMES := 3
+const FAST_MOVE := 100.0  # m/s along the route with the debug fast move (F4)
 
 ## The world builds over several frames so the loading cover (UI.go) can show progress; nothing rides until loaded.
 signal load_progress(fraction: float, label: String)
@@ -53,6 +54,7 @@ var _camera: Camera3D
 var _cam_offset := Vector3.ZERO  # eased camera position relative to the rider
 var _hud: Control
 var _finished := false
+var _fast := false  # debug fast move: only the position runs ahead, so the recorded speed and distance stay the rider's own
 var _view := 0
 var _look := 0.0  # how far the camera is turned: -1 (left) to 1 (right)
 var _look_target := 0.0
@@ -207,7 +209,7 @@ func _process(delta: float) -> void:
 	if Recorder.state == RideRecorder.State.RECORDING and not _finished:
 		var power = Trainer.live_values().power
 		speed = RidePhysics.step(speed, power if power != null else 0.0, Trainer.rider_mass_kg, route.grade_at(distance), delta)
-		distance = minf(distance + speed * delta, route.distance)
+		distance = minf(distance + (FAST_MOVE if _fast else speed) * delta, route.distance)
 	elif Recorder.state == RideRecorder.State.PAUSED:
 		speed = 0.0
 	_place(false, delta)
@@ -225,6 +227,8 @@ func _process(delta: float) -> void:
 	_update_route_panel()
 	_update_climb()
 	_update_sprint(delta)
+	if _fast:
+		_untime()
 	if distance >= route.distance and Recorder.state == RideRecorder.State.RECORDING and not _finished:
 		_finished = true
 		_hud.finish_ride(tr("Route complete."))
@@ -378,6 +382,18 @@ func _ease_ridges(delta: float) -> void:
 	var target := 1.0 if area_at(distance) == "mountain" else 0.0
 	_ridge_shape = move_toward(_ridge_shape, target, delta / RIDGE_EASE)
 	_backdrop.material_override.set_shader_parameter("ridge_shape", _ridge_shape)
+
+
+func _toggle_fast() -> void:
+	_fast = not _fast
+	_hud.fast = _fast
+	_untime()
+
+
+## A climb or sprint ridden with the fast move is never a best.
+func _untime() -> void:
+	_climb_timed = false
+	_sprint_timed = false
 
 
 ## Climb card while on a climb; at its top the climb time is recorded as a best and shown on the summit card.
@@ -550,6 +566,7 @@ func _build_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.process_mode = Node.PROCESS_MODE_DISABLED  # no pedal-to-start or input until loaded
 	layer.add_child(_hud)
+	_hud.fast_pressed.connect(_toggle_fast)
 	_hud.camera_pressed.connect(next_view)
 	_hud.view_picked.connect(show_view)
 	Trainer.look_changed.connect(func(amount): _look_target = amount)

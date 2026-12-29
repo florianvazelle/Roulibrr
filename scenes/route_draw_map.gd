@@ -8,6 +8,7 @@ signal tapped(lat: float, lon: float)
 signal view_settled  # after a zoom or pan, once the view stops moving: the editor loads tiles then
 
 const MIN_WIDTH_M := 5000.0  # the closest view is about this wide
+const PLACE_WIDTH_M := 10000.0  # the view on a place picked in the search
 const SETTLE := 0.2  # seconds without movement before the view counts as settled
 const DRAG_START := 8.0  # pixels: less is a tap
 const PAN_STEP := 0.25  # of the view per arrow press
@@ -24,7 +25,9 @@ var centre := Vector2(46.5, 2.5)  # (lat, lon)
 var scale_px := 60.0  # pixels per degree of latitude
 var _lines := []  # per class, chunks of segment pairs in pixels of the view they were fetched for
 var _lines_xf := Transform2D()  # that view's map-to-pixels transform
-var _towns := []
+var _towns := []  # largest first
+var _names := ""  # their PlaceSearch index
+var _picked := {}  # the town last shown by show_place(), named at any zoom
 var _shades := {}  # tile name -> ImageTexture, or null when the pack has none
 var _settle := 0.0
 var _press := {}  # {at: Vector2, moved: bool} while a mouse button or a finger is down
@@ -42,8 +45,8 @@ func _init() -> void:
 ## Shows the whole pack.
 func open(d: RouteDraft) -> void:
 	draft = d
-	_towns = RidePacks.towns(d.pack)
-	_towns.sort_custom(func(a, b): return a.population > b.population)
+	_towns = PlaceSearch.by_size(RidePacks.towns(d.pack))
+	_names = PlaceSearch.index(_towns)
 	var b: Array = d.pack.bounds if d.pack.bounds.size() == 4 else [41.3, -5.2, 51.1, 9.6]
 	fit([b[0], b[1], b[2], b[3]])
 
@@ -55,6 +58,30 @@ func fit(area: Array) -> void:
 	var h := maxf(size.y, custom_minimum_size.y)
 	scale_px = minf(h / maxf(area[2] - area[0], 0.01), w / maxf((area[3] - area[1]) * _cos(), 0.01)) * 0.8
 	_moved()
+
+
+## The towns whose name matches what the rider typed, best first.
+func places(query: String) -> Array:
+	return PlaceSearch.find(_names, query).map(func(i): return _towns[i])
+
+
+func show_place(town: Dictionary) -> void:
+	_picked = town
+	centre = Vector2(town.lat, town.lon)
+	scale_px = size.x / PLACE_WIDTH_M * Route.EARTH_RADIUS * PI / 180.0
+	_moved()
+
+
+## The city nearest to a town and its distance in metres; {} for a city, or when the pack has none.
+func nearest_city(town: Dictionary) -> Dictionary:
+	var best := {}
+	for c in _towns:
+		if c.place > 0 or town.place == 0:
+			break
+		var metres := Route.haversine(town.lat, town.lon, c.lat, c.lon)
+		if best.is_empty() or metres < best.metres:
+			best = {"name": c.name, "metres": metres}
+	return best
 
 
 ## [south, west, north, east] in view.
@@ -202,6 +229,8 @@ func _drag_to(at: Vector2, relative: Vector2) -> void:
 ## Keyboard and controller: Enter (A) takes the map, then arrows or the stick pan, +/− or the shoulder buttons zoom,
 ## Enter adds the point under the crosshair, and Esc (B) gives the arrows back to moving between controls.
 func _key(event: InputEvent) -> void:
+	if event.is_action("ui_accept") and event.is_echo():
+		return accept_event()  # Enter still held from picking a place in the search
 	var zoom_in := event.is_action("ui_page_up") or _is_key(event, [KEY_PLUS, KEY_EQUAL, KEY_KP_ADD]) \
 		or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_RIGHT_SHOULDER)
 	var zoom_out := event.is_action("ui_page_down") or _is_key(event, [KEY_MINUS, KEY_KP_SUBTRACT]) \
@@ -282,24 +311,29 @@ func _shade(tile: String) -> ImageTexture:
 
 ## Biggest first, skipping any label that would overlap one already drawn.
 func _draw_towns(xf: Transform2D) -> void:
-	var font := get_theme_default_font()
-	var font_size := get_theme_default_font_size() - 2
 	var taken: Array[Rect2] = []
-	var view := Rect2(Vector2.ZERO, size)
+	if _picked:
+		_draw_town(xf, _picked, taken)
 	for t in _towns:
 		if t.place > (1 if fine else 0):
-			continue
-		var at := xf * Vector2(t.lon, t.lat)
-		if not view.has_point(at):
-			continue
-		var text: String = t.name
-		var box := Rect2(at + Vector2(6, -font_size), font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size) + Vector2(4, 4))
-		if taken.any(func(r): return r.intersects(box)):
-			continue
-		taken.append(box)
-		draw_circle(at, 3.5 if t.place == 0 else 2.5, UI.C.text)
-		draw_string_outline(font, at + Vector2(7, -3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, UI.C.bg)
-		draw_string(font, at + Vector2(7, -3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UI.C.text)
+			break
+		_draw_town(xf, t, taken)
+
+
+func _draw_town(xf: Transform2D, t: Dictionary, taken: Array[Rect2]) -> void:
+	var font := get_theme_default_font()
+	var font_size := get_theme_default_font_size() - 2
+	var at := xf * Vector2(t.lon, t.lat)
+	if not Rect2(Vector2.ZERO, size).has_point(at):
+		return
+	var text: String = t.name
+	var box := Rect2(at + Vector2(6, -font_size), font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size) + Vector2(4, 4))
+	if taken.any(func(r): return r.intersects(box)):
+		return
+	taken.append(box)
+	draw_circle(at, 3.5 if t.place == 0 else 2.5, UI.C.text)
+	draw_string_outline(font, at + Vector2(7, -3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, UI.C.bg)
+	draw_string(font, at + Vector2(7, -3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UI.C.text)
 
 
 func _draw_route(xf: Transform2D) -> void:

@@ -208,6 +208,11 @@ func _add_climb(low: int, peak: int) -> void:
 		_climbs.append({"start": low * step, "end": peak * step, "gain": gain})
 
 
+## "HC", "1" to "4", or "" for a climb too small to count. The usual score is length in m × average grade in %, which is gain × 100.
+static func climb_category(gain: float) -> String:
+	return "HC" if gain >= 800.0 else "1" if gain >= 640.0 else "2" if gain >= 320.0 else "3" if gain >= 160.0 else "4" if gain >= 80.0 else ""
+
+
 ## Random intermediate sprints for one ride, as [{start, end, length}] in metres, sorted: one per full 5 km (at most 5),
 ## 200, 300 or 500 m long, from 1 km to 500 m before the finish, clear of climbs and 1 km apart. The same seed gives the same sprints.
 func sprints(seed: int) -> Array:

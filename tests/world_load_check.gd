@@ -67,6 +67,15 @@ func _check_stages(recorder: RideRecorder, trainer: TrainerService) -> void:
 		await process_frame
 	if recorder.state != RideRecorder.State.RECORDING:
 		_fail("pedalling did not start the ride once loaded")
+	world._hud._do_action("fast")
+	if world._fast:
+		_fail("the fast move works without the debug view")
+	world._hud._do_action("debug")
+	world._hud._do_action("fast")
+	var before: float = world.distance
+	world._process(1.0)
+	if world.distance - before < 99.0 or recorder.latest.speed > 25.0 or world._climb_timed:
+		_fail("fast move: %.0f m in 1 s, %.1f m/s recorded, climb timed %s" % [world.distance - before, recorder.latest.speed, world._climb_timed])
 	recorder.finish()
 	recorder.discard_current()
 	trainer.trainer.effort = 0

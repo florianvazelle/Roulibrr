@@ -372,13 +372,14 @@ static func _menu_focus(node: Control) -> void:
 
 
 ## A click or tap leaves focus on the control, hidden (gui/common/show_focus_state_on_pointer_event). Enter or
-## Space then shows that focus instead of pressing the control again, as the arrow keys already do.
+## Space then shows that focus instead of pressing the control again, as the arrow keys already do. Not in a text
+## field being typed in, where Enter submits.
 class FocusReveal extends Node:
 	func _input(event: InputEvent) -> void:
 		if not (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_select")):
 			return
 		var focused := get_viewport().gui_get_focus_owner()
-		if focused and not focused.has_focus(true):
+		if focused and not focused.has_focus(true) and not (focused is LineEdit and focused.is_editing()):
 			get_viewport().set_input_as_handled()
 			focused.release_focus()  # re-entering emits focus_entered, so the glow and lift follow
 			focused.grab_focus()

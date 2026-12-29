@@ -11,6 +11,7 @@ const KEYS := [
 	{"keys": [KEY_V], "action": "camera", "text": "Next camera view"},
 	{"keys": ["?"], "action": "help", "text": "Show or hide this list"},
 	{"keys": [KEY_F3], "action": "debug", "text": "Show or hide the debug view", "hidden": true},
+	{"keys": [KEY_F4], "action": "fast", "text": "Fast move", "hidden": true},  # debug builds, with the debug view shown
 ]
 
 

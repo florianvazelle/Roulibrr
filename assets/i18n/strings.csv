@@ -583,6 +583,7 @@ Purple,Violet,Lila,Morado,Viola,Roxo,Paars
 Favourite,Favori,Favorit,Favorito,Preferito,Favorito,Favoriet
 Route map,Carte du parcours,Streckenkarte,Mapa de la ruta,Mappa del percorso,Mapa do percurso,Routekaart
 Elevation profile,Profil d'altitude,Höhenprofil,Perfil de elevación,Profilo altimetrico,Perfil de elevação,Hoogteprofiel
+Climb categories: %s,Catégories des montées : %s,Kategorien der Anstiege: %s,Categorías de las subidas: %s,Categorie delle salite: %s,Categorias das subidas: %s,Categorieën van de klimmen: %s
 Power zones,Zones de puissance,Leistungszonen,Zonas de potencia,Zone di potenza,Zonas de potência,Vermogenszones
 Workout profile,Profil de la séance,Trainingsprofil,Perfil del entrenamiento,Profilo dell'allenamento,Perfil do treino,Trainingsprofiel
 Map,Carte,Karte,Mapa,Mappa,Mapa,Kaart
@@ -592,6 +593,8 @@ My route,Mon parcours,Meine Route,Mi ruta,Il mio percorso,O meu percurso,Mijn ro
 Undo,Annuler,Rückgängig,Deshacer,Annulla,Desfazer,Ongedaan maken
 Clear,Effacer,Leeren,Borrar,Cancella,Limpar,Wissen
 Install a map pack with roads to draw routes. Older packs must be rebuilt.,Installez un pack de cartes avec les routes pour tracer des parcours. Les anciens packs doivent être reconstruits.,"Installiere ein Kartenpaket mit Straßen, um Routen zu zeichnen. Ältere Pakete müssen neu erstellt werden.",Instala un paquete de mapas con carreteras para trazar rutas. Los paquetes antiguos deben reconstruirse.,Installa un pacchetto mappe con le strade per disegnare percorsi. I pacchetti vecchi vanno ricostruiti.,Instala um pacote de mapas com estradas para desenhar percursos. Os pacotes antigos têm de ser reconstruídos.,Installeer een kaartpakket met wegen om routes te tekenen. Oudere pakketten moeten opnieuw gemaakt worden.
+Find a place,Chercher un lieu,Ort suchen,Buscar un lugar,Cerca un luogo,Procurar um lugar,Plaats zoeken
+No places found,Aucun lieu trouvé,Keine Orte gefunden,No se encontraron lugares,Nessun luogo trovato,Nenhum lugar encontrado,Geen plaatsen gevonden
 Every road,Toutes les routes,Alle Straßen,Todas las carreteras,Tutte le strade,Todas as estradas,Alle wegen
 Big roads only: zoom in for every road,Grandes routes seulement : zoomez pour toutes les routes,Nur große Straßen: hineinzoomen für alle Straßen,Solo carreteras principales: acerca para ver todas,Solo strade principali: ingrandisci per vederle tutte,Só estradas principais: aproxima para ver todas,Alleen grote wegen: zoom in voor alle wegen
 Clear every point of this route?,Effacer tous les points de ce parcours ?,Alle Punkte dieser Route löschen?,¿Borrar todos los puntos de esta ruta?,Cancellare tutti i punti di questo percorso?,Limpar todos os pontos deste percurso?,Alle punten van deze route wissen?

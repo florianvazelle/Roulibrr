@@ -149,7 +149,7 @@ func test_ride_keys_have_buttons(t) -> void:
 		t.check(source.contains('"−", %s' % pair[1]) and source.contains('"+", %s' % pair[2]), "%s has − and +" % pair[0])
 	t.check(source.contains('"Camera", camera_pressed.emit') and source.contains('"Keys", _toggle_keys'), "camera and ? buttons")
 	t.check(source.contains('"Pause", _toggle_pause') and source.contains('"Lap", Recorder.lap'), "pause and lap buttons")
-	t.check(RideKeys.KEYS.map(func(k): return k.action) == ["harder", "easier", "pause", "lap", "camera", "help", "debug"], "no key without a button here (F3 debug view is key-only)")
+	t.check(RideKeys.KEYS.map(func(k): return k.action) == ["harder", "easier", "pause", "lap", "camera", "help", "debug", "fast"], "no key without a button here (F3 debug view and F4 fast move are key-only)")
 
 
 ## Up and Page Up are one "harder" key, Down and Page Down one "easier" key, whatever the trainer.

@@ -109,6 +109,30 @@ func test_roads_towns_shade(t) -> void:
 	_uninstall()
 
 
+func test_place_search(t) -> void:
+	var places := PlaceSearch.by_size([["Annecy-le-Vieux", 2, 20000], ["Saint-Étienne", 2, 0], ["Le Petit Grenoble", 2, 90],
+		["Paris-l'Hôpital", 2, 300], ["Cormeilles-en-Parisis", 1, 26000], ["Parisot", 2, 900], ["Grenoble", 0, 158000],
+		["Annecy", 0, 131000], ["Paris", 0, 2100000], ["Saint-Étienne", 0, 172000], ["L'Alpe d'Huez", 2, 1300],
+		["Marœuil", 2, 2500], ["Chamonix-Mont-Blanc", 1, 8600], ["Vieux-Annecy", 1, 10]].map(
+			func(p): return {"name": p[0], "place": p[1], "population": p[2]}))
+	t.check(places[0].name == "Paris" and places[3].name == "Annecy" and places[4].name == "Cormeilles-en-Parisis"
+		and places[-1].name == "Saint-Étienne", "cities, towns, villages, largest first: %s" % [places])
+	var names := PlaceSearch.index(places)
+	var found := func(query: String) -> Array: return PlaceSearch.find(names, query).map(func(i): return places[i].name)
+	for query in ["saint etienne", "SAINT-ÉTIENNE", "st etienne", " St.  Etienne ", "saint etiene"]:
+		var hits := PlaceSearch.find(names, query)
+		t.check(hits.size() == 2 and places[hits[0]].place == 0 and places[hits[1]].name == "Saint-Étienne", "%s: %s" % [query, found.call(query)])
+	var firsts := {"grenobel": "Grenoble", "anecy": "Annecy", "chamonx": "Chamonix-Mont-Blanc", "pairs": "Paris",
+		"alpe dhuez": "L'Alpe d'Huez", "l’alpe d’huez": "L'Alpe d'Huez", "maroeuil": "Marœuil"}
+	for query in firsts:
+		t.check(found.call(query).slice(0, 1) == [firsts[query]], "%s: %s" % [query, found.call(query)])
+	t.check(found.call("paris") == ["Paris", "Parisot", "Paris-l'Hôpital", "Cormeilles-en-Parisis"], "exact, start, word: %s" % [found.call("paris")])
+	t.check(found.call("annecy") == ["Annecy", "Annecy-le-Vieux", "Vieux-Annecy"], "a name's start beats a larger place's later word: %s" % [found.call("annecy")])
+	for query in ["", "  ", "-", "qwxzk", ".*", "(["]:
+		t.check(found.call(query).is_empty(), "nothing for '%s': %s" % [query, found.call(query)])
+	t.check(PlaceSearch.find(PlaceSearch.index([]), "paris").is_empty(), "no places at all")
+
+
 func test_router(t) -> void:
 	if not ClassDB.class_exists("RoadRouter"):
 		t.check(OS.has_feature("web"), "the RoadRouter extension is loaded")

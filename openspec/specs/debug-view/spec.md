@@ -38,3 +38,14 @@ The debug view SHALL show whether virtual shifting is on and, when it is off, wh
 #### Scenario: No trainer
 - **WHEN** only a power meter is connected and the debug view is shown
 - **THEN** it reads that virtual shifting is off because no controllable trainer is connected
+
+### Requirement: Fast move
+In debug builds, while the debug view is shown, the F4 key SHALL turn a fast move on and off: while the ride is recording, the rider moves along the route at 100 m/s whatever the power. The debug view SHALL say whether it is on. The recorded speed and distance SHALL stay those of the rider's own effort, and a climb or sprint ridden with it SHALL NOT count as a best. F4 SHALL do nothing in release builds.
+
+#### Scenario: Across a route
+- **WHEN** a tester starts a ride in a debug build, presses F3, then F4
+- **THEN** the rider covers about 1 km of the route every 10 seconds, until F4 is pressed again or the route ends
+
+#### Scenario: Climb at fast move
+- **WHEN** the fast move takes the rider over a climb
+- **THEN** no climb time is recorded as a best
