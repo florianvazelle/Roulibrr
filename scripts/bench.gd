@@ -62,6 +62,7 @@ func _ready() -> void:
 	Demo.active = false  # a demo ride starts recording by itself; the bench must never write rides or bests
 	ClimbBests.dir = "user://tests/bench"  # and a teleporting ride's climb and sprint times are never bests
 	DirAccess.make_dir_recursive_absolute(ClimbBests.dir)
+	RideHistory.dir = "user://tests/bench/rides"  # no ghost of the rider's own best, so runs compare
 	if route.ends_with(".gpx"):
 		RouteLibrary.selected = RouteLibrary.load_file(route)
 		RouteLibrary.selected_id = ""

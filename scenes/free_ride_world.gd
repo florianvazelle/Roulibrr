@@ -76,6 +76,9 @@ var _feel: RideFeel
 var _rival_distance := 0.0
 var _rival_speed := 0.0
 var _rival_time := -1.0  # the sprint clock when the rival crossed the line, or -1
+var _ghost := {}  # the best saved ride of this route, or {}; outside sprints the rival model replays it
+var _ghost_trace: PackedFloat64Array
+var _ghost_clock := 0.0  # recorded seconds of this ride
 
 
 func _ready() -> void:
@@ -132,9 +135,11 @@ func _ready() -> void:
 	add_child(_headlight)
 	_rival = RiderRig.new()
 	for mesh: MeshInstance3D in _rival.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mesh.get_surface_override_material_count():  # see-through copies; the compatibility renderer ignores instance transparency
 			var see_through := mesh.get_active_material(i).duplicate() as BaseMaterial3D
 			see_through.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			see_through.vertex_color_use_as_albedo = false  # its alpha is the wind weight, 0 here: the rider would vanish
 			see_through.albedo_color.a = 0.4
 			mesh.set_surface_override_material(i, see_through)
 	_rival.visible = false
@@ -158,6 +163,11 @@ func _ready() -> void:
 	var recorded: Array = Recorder.ride.get("samples", {}).get("distance", [])
 	if Recorder.state != RideRecorder.State.IDLE and recorded:  # continuing an interrupted ride
 		distance = minf(recorded.back(), route.distance)
+		_ghost_clock = recorded.size()
+	if RouteLibrary.selected_id and WorkoutLibrary.selected.is_empty() and not Demo.active:
+		_ghost = RouteGhost.best(RouteLibrary.selected_id, route.distance)
+		if _ghost:
+			_ghost_trace = RouteGhost.trace(_ghost, route.distance)
 	var wanted := _wanted_chunks()
 	for k in wanted.size():
 		if not await _step(lerpf(LOAD_HUD, LOAD_CHUNKS, float(k) / wanted.size()), tr("Building the road")):
@@ -212,6 +222,7 @@ func _process(delta: float) -> void:
 		distance = minf(distance + (FAST_MOVE if _fast else speed) * delta, route.distance)
 	elif Recorder.state == RideRecorder.State.PAUSED:
 		speed = 0.0
+	_update_ghost(delta)
 	_place(false, delta)
 	_animate(delta)
 	_ease_ridges(delta)
@@ -231,7 +242,7 @@ func _process(delta: float) -> void:
 		_untime()
 	if distance >= route.distance and Recorder.state == RideRecorder.State.RECORDING and not _finished:
 		_finished = true
-		_hud.finish_ride(tr("Route complete."))
+		_hud.finish_ride(tr("Route complete.") + (" " + HudFormat.ghost_line(_ghost_gap()) if _ghost else ""))
 
 
 func _place(snap: bool, delta := 0.0) -> void:
@@ -243,8 +254,9 @@ func _place(snap: bool, delta := 0.0) -> void:
 	# On the road behind (or ahead), so the eye follows bends and grades instead of cutting across them.
 	var eye: Vector3 = route.position_at(distance - view[1]) + Vector3.UP * view[2] + dir.cross(Vector3.UP) * view[3]
 	if _rival.visible:
-		_rival.global_transform = Transform3D(Basis.looking_at(-route.direction_at(_rival_distance)),
-			route.position_at(_rival_distance) + dir.cross(Vector3.UP) * 1.0)
+		var heading := route.direction_at(_rival_distance)
+		_rival.global_transform = Transform3D(Basis.looking_at(-heading),
+			route.position_at(_rival_distance) + heading.cross(Vector3.UP) * 1.0)
 	# Eases the offset from the rider, not the position, so a moving rider is never trailed; the same at any frame rate.
 	_cam_offset = eye - at if snap else _cam_offset.lerp(eye - at, 1.0 - exp(-10.0 * delta))
 	_camera.global_position = at + _cam_offset
@@ -315,8 +327,12 @@ func _animate(delta: float) -> void:
 	var ftp: float = Profile.data.ftp_w
 	var stopped := Recorder.state != RideRecorder.State.RECORDING  # not started, paused or auto-paused: a foot down
 	_rider.update(delta, v.cadence, speed, v.power, ftp, route.grade_at(distance), stopped)
-	if _rival.visible:
+	if _rival.visible and _sprint:
 		_rival.update(delta, null, _rival_speed, 1.5 * ftp, ftp, route.grade_at(_rival_distance), stopped)
+	elif _rival.visible:
+		var i := mini(int(_ghost_clock), _ghost.samples.t.size() - 1)
+		_rival.update(delta, _ghost.samples.cadence[i], _rival_speed, _ghost.samples.power[i], ftp, route.grade_at(_rival_distance),
+			stopped or _rival_speed == 0.0)
 	_feel.reduce_motion = Profile.data.reduce_motion
 	_feel.update(delta, speed, (v.power if v.power != null else 0.0) / ftp)
 
@@ -415,6 +431,26 @@ func _change_climb(climb: Dictionary) -> void:
 	_climb = climb
 	_climb_seconds = 0
 	_climb_timed = not climb.is_empty() and distance - climb.start < 50.0  # joined part way: not timed for a best
+
+
+## The best ride's place after this ride's recorded time, and the gap to it. A sprint borrows the model for its rival.
+func _update_ghost(delta: float) -> void:
+	if _ghost.is_empty():
+		return
+	var recording := Recorder.state == RideRecorder.State.RECORDING
+	if recording:
+		_ghost_clock += delta
+	_hud.show_ghost(HudFormat.ghost_line(_ghost_gap()))
+	if _sprint:
+		return
+	_rival_distance = RouteGhost.distance_at(_ghost_trace, _ghost_clock)
+	_rival_speed = RouteGhost.distance_at(_ghost_trace, _ghost_clock + 1.0) - _rival_distance if recording else 0.0
+	_rival.visible = _chunks.has(mini(int(route.index_at(_rival_distance)) / CHUNK_SAMPLES, _areas.size() - 1))  # not over missing ground
+
+
+## Seconds ahead of the best ride at the rider's place (negative: behind).
+func _ghost_gap() -> float:
+	return RouteGhost.time_at(_ghost_trace, distance) - _ghost_clock
 
 
 ## Sprint card from 500 m before a sprint; during it a rival rides at 150 % FTP; at the line the result card.

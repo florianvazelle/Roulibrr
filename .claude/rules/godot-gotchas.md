@@ -14,4 +14,4 @@
 - Chianti is the only bundled route that crosses all four areas (fields, forest, vineyard, mountain). Alpe d'Huez and Mont Ventoux are mountain only.
 - In `-s` scripts, naming a class whose script uses autoloads fails to compile even for a static var (`RouteEditor.pending = ...`). Write `load("res://scenes/route_editor.gd").pending = ...`.
 - Headless `-s` windows use canvas_items stretch on a 1152×648 base, so `root.size = ...` changes only the physical size and `root.push_input` clicks land scaled, missing their target. Set `root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED` before `root.size` in click tests (`tests/notify_check.gd`).
-
+- `-s` checks that use the autoloads call `RiderDefaults.use(root)` first (`tests/rider_defaults.gd`): a new rider in a test folder. Without it they read the settings, history and unfinished ride saved on this computer, and fail or pass by them.

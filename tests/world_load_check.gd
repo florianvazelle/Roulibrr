@@ -9,10 +9,12 @@ var failures := 0
 
 func _initialize() -> void:
 	await process_frame
+	RiderDefaults.use(root)
 	var recorder: RideRecorder = root.get_node("Recorder")
 	recorder.current_path = "user://tests/world_load/current.jsonl"  # never touch the rider's own ride files
 	ClimbBests.dir = "user://tests/world_load"
 	DirAccess.make_dir_recursive_absolute(ClimbBests.dir)
+	RideHistory.dir = "user://tests/world_load/rides"
 	var trainer: TrainerService = root.get_node("Trainer")
 	Demo.prepare("climb", trainer)
 	Demo.active = false  # a demo ride starts recording by itself
@@ -21,6 +23,8 @@ func _initialize() -> void:
 	await _check_trainer_road(recorder, trainer)
 	await _check_cover()
 	_check_reduced_motion()
+	await _check_ghost(recorder, trainer)
+	await _check_ghost_race(recorder, trainer)
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
 
@@ -215,3 +219,129 @@ func _check_trainer_road(recorder: RideRecorder, trainer: TrainerService) -> voi
 
 func _last_grade(backend: FakeBackend) -> float:
 	return backend.writes.back().decode_s16(3) / 100.0 if backend.writes else NAN
+
+
+func _open_world(route: Route, id: String) -> Node:
+	RouteLibrary.selected = route
+	RouteLibrary.selected_id = id
+	var world = load("res://scenes/free_ride.tscn").instantiate()
+	root.add_child(world)
+	if not world.is_loaded:
+		await world.loaded
+	return world
+
+
+func _pedal(trainer: TrainerService, rpm: int) -> void:
+	trainer.trainer.effort = rpm
+	trainer.trainer._update()
+
+
+## The best saved ride is replayed beside the rider: at the start line, on the clock, still while paused, away for a
+## sprint, only over road that is built, in place when a ride is continued, and never in the demo.
+func _check_ghost(recorder: RideRecorder, trainer: TrainerService) -> void:
+	Demo.prepare("climb", trainer)
+	Demo.active = false
+	_pedal(trainer, 0)
+	var route := RouteLibrary.selected
+	var best := RideRecorder.new_ride(1000, 200)
+	for t in int(route.distance / 10.0):
+		RideRecorder.append_sample(best, {"t": t, "speed": 10.0, "cadence": 80, "power": 200})
+	best.route = route.name
+	best.route_id = Demo.CLIMB
+	RideMetrics.finalize(best)
+	RideHistory.save(best)
+	var world = await _open_world(route, Demo.CLIMB)
+	await process_frame
+	await process_frame
+	if not world._rival.visible or world._rival_distance != 0.0 or not world._hud._ghost_gap.is_visible_in_tree():
+		_fail("no ghost waiting at the start line")
+	if absf(world._rival.global_position.distance_to(world._rider.global_position) - 1.0) > 0.1:
+		_fail("the ghost is not beside the rider at the start")
+	if world._rival.body.get_active_material(0).vertex_color_use_as_albedo:
+		_fail("the baked vertex alpha (0) makes the ghost invisible")
+	_pedal(trainer, 85)
+	await create_timer(3.0).timeout
+	if world._ghost_clock < 1.0 or absf(world._rival_distance - world._ghost_clock * 10.0) > 1.0:
+		_fail("after %.1f s the ghost is at %.0f m, not on its 10 m/s" % [world._ghost_clock, world._rival_distance])
+	recorder.pause()
+	await process_frame
+	var at: float = world._rival_distance
+	await create_timer(0.5).timeout
+	if world._rival_distance != at or world._rival_speed != 0.0:
+		_fail("the ghost moved while paused")
+	recorder.resume()
+	world._start_sprint({"start": world.distance, "end": world.distance + 300.0, "length": 300})
+	world._update_ghost(0.0)
+	if world._rival_distance != world.distance or not world._hud._ghost_gap.visible:
+		_fail("a sprint does not take the ghost's place, or hides the gap")
+	world._end_sprint()
+	world._update_ghost(0.0)
+	if not world._rival.visible or absf(world._rival_distance - world._ghost_clock * 10.0) > 1.0:
+		_fail("the ghost did not come back after the sprint")
+	world._ghost_clock = 900.0
+	world._update_ghost(0.0)
+	if world._rival.visible:
+		_fail("a ghost 9 km up the road is drawn over missing ground")
+	_pedal(trainer, 0)
+	recorder.pause()
+	world.queue_free()
+	await process_frame
+	while recorder.ride.samples.t.size() < 120:  # as recovered 2 minutes in
+		RideRecorder.append_sample(recorder.ride, {"t": 0, "speed": 5.0})
+	world = await _open_world(route, Demo.CLIMB)
+	await process_frame
+	if absf(world._rival_distance - 1200.0) > 1.0:
+		_fail("continued after 120 s, the ghost is at %.0f m" % world._rival_distance)
+	world.queue_free()
+	recorder.finish()
+	recorder.discard_current()
+	await process_frame
+	Demo.active = true
+	world = await _open_world(route, Demo.CLIMB)
+	await process_frame
+	if world._rival.visible or world._hud._ghost_gap.visible:
+		_fail("the demo has a ghost")
+	world.queue_free()
+	await process_frame
+	if recorder.state != RideRecorder.State.IDLE:
+		recorder.finish()
+	recorder.discard_current()
+	RideHistory.delete("1000")
+
+
+## Two whole rides of a 1.5 km route: the first has no ghost and is close enough to the route's length to count, the
+## second, harder, finishes ahead of it.
+func _check_ghost_race(recorder: RideRecorder, trainer: TrainerService) -> void:
+	var route := Route.from_points([[45.0, 6.0, 0.0], [45.0135, 6.0, 0.0]], "Short")
+	var report = load("res://scenes/ride_report.gd")  # by path: it names autoloads
+	Engine.time_scale = 10.0
+	for rpm in [50, 80]:
+		trainer.use_simulated()
+		_pedal(trainer, 0)
+		var world = await _open_world(route, "short")
+		if world._ghost.is_empty() != (rpm == 50):
+			_fail("%d rpm: ghost %s" % [rpm, "missing" if world._ghost.is_empty() else "on a first ride"])
+		report.pending = {}
+		_pedal(trainer, rpm)
+		for i in 60:
+			await create_timer(10.0).timeout
+			if report.pending:
+				break
+		_pedal(trainer, 0)
+		world.queue_free()
+		if report.pending.is_empty():
+			_fail("%d rpm: the ride never finished" % rpm)
+			break
+		var ride: Dictionary = report.pending.ride
+		print("route ghost: %d rpm, %d s, recorded %.1f of %.1f m, \"%s\"" % [rpm, ride.summary.moving_time, ride.summary.distance,
+			route.distance, report.pending.note])
+		if absf(ride.summary.distance - route.distance) > RouteGhost.TOLERANCE / 2.0:
+			_fail("a complete ride recorded %.0f of %.0f m" % [ride.summary.distance, route.distance])
+		if report.pending.note.contains(tr("%s ahead of your best").replace("%s", "")) != (rpm == 80):
+			_fail("%d rpm: finished with \"%s\"" % [rpm, report.pending.note])
+		RideHistory.save(ride)
+		recorder.discard_current()
+		await process_frame
+	Engine.time_scale = 1.0
+	for entry in RideHistory.list():
+		RideHistory.delete(entry.id)

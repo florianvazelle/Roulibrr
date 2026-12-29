@@ -121,6 +121,15 @@ static func sprint_line(length: int, to_start: float, to_line: float, seconds: i
 	return TranslationServer.translate("%d m sprint · %d m to go · %s · %s") % [length, roundi(maxf(to_line, 0.0)), mmss(seconds), rival]
 
 
+## "0:12 ahead of your best", from the seconds the rider is ahead of the best ride of the route (negative: behind).
+static func ghost_line(gap: float) -> String:
+	var seconds := roundi(gap)
+	if seconds == 0:
+		return TranslationServer.translate("level with your best")
+	var line := "%s ahead of your best" if seconds > 0 else "%s behind your best"
+	return TranslationServer.translate(line) % mmss(absi(seconds))
+
+
 ## Two lines for the result card: "0:21 · 610 W average · 820 W peak" and "You won by 0.8 s · best 0:14".
 ## margin is the rival's time minus the rider's (positive: the rider won); best is -1 when there is none.
 static func sprint_result(seconds: int, avg_w: int, peak_w: int, margin: float, best: int, new_best: bool) -> String:

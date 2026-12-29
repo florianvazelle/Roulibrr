@@ -76,6 +76,7 @@ var _laps_seen := -1  # lap count and best lap last frame, to pop them when they
 var _best_seen := -1
 var _pulse_left := 0  # the last 3-2-1 second pulsed before an interval change
 var _route_left: Label
+var _ghost_gap: Label  # ahead of or behind the best ride of the route
 var _route_map: RouteMap
 var _climb_profile: ElevationProfile  # takes the route profile's place in the banner while on a climb
 var _climbing := false
@@ -230,7 +231,12 @@ func _ready() -> void:
 		_route_left = UI.label(lap, "")
 		_route_map = RouteMap.new()
 		_route_map.route = _route
-		lap_row.add_child(_route_map)
+		var map_column := VBoxContainer.new()
+		lap_row.add_child(map_column)
+		map_column.add_child(_route_map)
+		_ghost_gap = UI.label(map_column, "", "MutedLabel")  # wraps under the map: small windows have no room for a line more beside it
+		_ghost_gap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_ghost_gap.visible = false  # until the world has a best ride to compare with
 	if _workout.is_empty():  # free and route rides; a workout's lap card keeps to the laps
 		_grade = GradeReadout.new()
 		lap.add_child(_grade)
@@ -446,8 +452,6 @@ func _build_metrics(parent: Control) -> void:
 	_distance = UI.metric(cells, "Distance", "km", "HudLineLabel", "distance", UI.C.text)
 	_on_feel = UI.status(card, "On feel", "warn")
 	_on_feel.visible = false
-	_fps = UI.label(card, "", "MutedLabel")
-	_fps.visible = Graphics.settings.fps_counter
 
 
 ## Compact layout for small windows: no info card, shorter chart. Power keeps its focal size unless the window
@@ -490,8 +494,13 @@ func _fit() -> void:
 		line.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
 	_banner.custom_minimum_size.x = window.x - 92 if compact and _route == null else 0.0  # margins and panel padding
 	var chart_height := 56.0 if compact else 72.0 if window.y < 700.0 else 110.0  # 16:9 windows are 648 high: a workout's cards need the room
-	if _route_map:
-		_route_map.custom_minimum_size = Vector2(90, 56) if compact else Vector2(120, 90)
+	if _route:
+		if compact:
+			_ghost_gap.add_theme_font_size_override("font_size", 13)
+		else:
+			_ghost_gap.remove_theme_font_size_override("font_size")
+		# small windows: wider under a gap, so it wraps to two lines at most, and no taller than the lap times
+		_route_map.custom_minimum_size = Vector2(120, 90) if not compact else Vector2(110, 54) if _ghost_gap.visible else Vector2(90, 56)
 	if _route_profile:
 		_route_profile.custom_minimum_size = Vector2(300, 30 if _controller_labels().is_empty() else 18) if compact else Vector2(220, 40)
 		_climb_profile.custom_minimum_size = _route_profile.custom_minimum_size  # the banner keeps its height on a climb
@@ -779,6 +788,14 @@ func update_route(text: String, distance: float) -> void:
 	_route_profile.distance = distance
 	_route_left.text = tr("%s left") % Profile.format_distance(_route.distance - distance)
 	_route_map.distance = distance
+
+
+## Free ride: the time gap to the rider's best ride of this route.
+func show_ghost(text: String) -> void:
+	_ghost_gap.text = text
+	if not _ghost_gap.visible:
+		_ghost_gap.visible = true
+		_fit()
 
 
 ## Free ride: the road's grade, altitude and metres climbed each frame, on a route or the generated road.
@@ -1114,6 +1131,12 @@ func _build_debug() -> void:
 
 
 func _build_overlays() -> void:
+	_fps = UI.label(self, "", "MutedLabel")  # in the page's top margin: a line in a card makes the HUD too tall
+	_fps.position = Vector2(16, -1)
+	_fps.add_theme_font_size_override("font_size", 12)
+	_fps.add_theme_color_override("font_outline_color", UI.C.bg)  # readable over the sky
+	_fps.add_theme_constant_override("outline_size", 4)
+	_fps.visible = Graphics.settings.fps_counter
 	var center := CenterContainer.new()
 	center.set_anchors_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE

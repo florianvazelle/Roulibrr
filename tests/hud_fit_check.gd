@@ -11,6 +11,8 @@ var failures := 0
 
 func _initialize() -> void:
 	await process_frame
+	RiderDefaults.use(root)
+	root.get_node("Graphics").settings.fps_counter = true  # it must never cost the HUD room
 	TranslationServer.set_locale("en")  # the rider's saved language would change every width measured here
 	var recorder: RideRecorder = root.get_node("Recorder")
 	recorder.current_path = "user://tests/hud_fit/current.jsonl"  # never touch the rider's own ride files
@@ -37,6 +39,8 @@ func _check(choice: String, size: Vector2i) -> void:
 	root.add_child(viewport)
 	var hud: Control = load("res://scenes/ride_screen.tscn").instantiate()
 	viewport.add_child(hud)
+	if choice == "climb":
+		hud.show_ghost(HudFormat.ghost_line(-3599.0))  # the widest gap to the best ride, all through the checks
 	for i in 10:
 		await process_frame
 	_measure(hud, "%s at %dx%d, waiting" % [choice, size.x, size.y], size)
@@ -127,6 +131,8 @@ func _check_heart_rate() -> void:
 			root.add_child(viewport)
 			var hud: Control = load("res://scenes/ride_screen.tscn").instantiate()
 			viewport.add_child(hud)
+			if choice == "climb":
+				hud.show_ghost(HudFormat.ghost_line(-3599.0))
 			for strap in [false, true]:
 				hud.set_process(true)
 				for i in 10:
@@ -336,6 +342,8 @@ func _check_controller() -> void:
 				root.add_child(viewport)
 				var hud: Control = load("res://scenes/ride_screen.tscn").instantiate()
 				viewport.add_child(hud)
+				if choice == "climb":
+					hud.show_ghost(HudFormat.ghost_line(-3599.0))
 				for i in 10:
 					await process_frame
 				var name := "%s at %dx%d, %s, controller" % [choice, size.x, size.y, lang]
@@ -416,6 +424,8 @@ func _measure(hud: Control, name: String, size: Vector2i) -> void:
 	var need := page.get_combined_minimum_size() + Vector2(32, 32)  # the page's 16 px margins
 	if need.x > size.x + 0.5 or need.y > size.y + 0.5:
 		_fail("%s: the HUD needs %dx%d" % [name, need.x, need.y])
+	if hud._fps.visible and hud._fps.get_global_rect().end.y > page.get_global_rect().position.y + 0.5:
+		_fail("%s: the FPS counter leaves the top margin, %s" % [name, hud._fps.get_global_rect()])
 
 
 func _fail(text: String) -> void:

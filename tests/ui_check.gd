@@ -13,6 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	RiderDefaults.use(root)
 	await _esc_closes_the_modal_first()
 	await _modal_keeps_the_keys()
 	await _arrows_and_enter()

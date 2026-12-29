@@ -425,6 +425,9 @@ Sprint,Sprint,Sprint,Sprint,Sprint,Sprint,Sprint
 %d m sprint in %d m,Sprint de %d m dans %d m,%d-m-Sprint in %d m,Sprint de %d m en %d m,Sprint di %d m tra %d m,Sprint de %d m daqui a %d m,Sprint van %d m over %d m
 rival %d m ahead,rival %d m devant,Rivale %d m vorn,rival %d m por delante,rivale %d m davanti,rival %d m à frente,rivaal %d m voor
 you lead by %d m,vous menez de %d m,du führst mit %d m,vas %d m por delante,sei avanti di %d m,vai %d m à frente,je leidt met %d m
+%s ahead of your best,%s d'avance sur votre record,%s vor deiner Bestzeit,%s por delante de tu récord,%s di vantaggio sul tuo record,%s à frente do seu recorde,%s voor op je record
+%s behind your best,%s de retard sur votre record,%s hinter deiner Bestzeit,%s por detrás de tu récord,%s di ritardo sul tuo record,%s atrás do seu recorde,%s achter op je record
+level with your best,à hauteur de votre record,gleichauf mit deiner Bestzeit,a la par con tu récord,alla pari con il tuo record,igual ao seu recorde,gelijk met je record
 level with the rival,à hauteur du rival,gleichauf mit dem Rivalen,a la par con el rival,alla pari con il rivale,lado a lado com o rival,gelijk met de rivaal
 %d m sprint · %d m to go · %s · %s,Sprint de %d m · encore %d m · %s · %s,%d-m-Sprint · noch %d m · %s · %s,Sprint de %d m · faltan %d m · %s · %s,Sprint di %d m · mancano %d m · %s · %s,Sprint de %d m · faltam %d m · %s · %s,Sprint van %d m · nog %d m · %s · %s
 You won by %.1f s,Vous gagnez de %.1f s,Du gewinnst mit %.1f s,Ganaste por %.1f s,Hai vinto di %.1f s,Ganhou por %.1f s,Je won met %.1f s
