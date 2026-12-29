@@ -16,6 +16,7 @@ const ROAD_COLOR := Color(0.3, 0.3, 0.3)
 const VIEWS := [["Far", 7.0, 3.0, 0.0, 25.0], ["Close-up", 3.5, 1.6, 0.0, 15.0], ["Side", 0.0, 1.4, 5.0, 0.0],
 	["First person", 0.0, 1.6, 0.0, 25.0], ["Back view", -6.0, 2.5, 0.0, 0.0], ["Helicopter", 25.0, 40.0, 0.0, 30.0]]
 const FIRST_PERSON := 3
+const LOOK_ANGLE := PI / 2.0  # the view turned fully to a side
 ## Share of the loading bar reached at the end of each build stage; props and chunks fill in between.
 const LOAD_SETUP := 0.05
 const LOAD_PROPS := 0.55
@@ -53,6 +54,8 @@ var _cam_offset := Vector3.ZERO  # eased camera position relative to the rider
 var _hud: Control
 var _finished := false
 var _view := 0
+var _look := 0.0  # how far the camera is turned: -1 (left) to 1 (right)
+var _look_target := 0.0
 var _env: Environment
 var _sun: DirectionalLight3D
 var _headlight: OmniLight3D
@@ -242,6 +245,8 @@ func _place(snap: bool, delta := 0.0) -> void:
 	_cam_offset = eye - at if snap else _cam_offset.lerp(eye - at, 1.0 - exp(-10.0 * delta))
 	_camera.global_position = at + _cam_offset
 	_camera.look_at((route.position_at(distance + view[4]) if view[4] > 0.0 else at) + Vector3.UP * 1.0)
+	_look = _look_target if snap else lerpf(_look, _look_target, 1.0 - exp(-10.0 * delta))
+	_camera.global_rotate(Vector3.UP, -_look * LOOK_ANGLE)
 	if _backdrop:
 		_backdrop.global_position = _camera.global_position  # the horizon stays at eye height
 		if snap:
@@ -286,7 +291,15 @@ func area_at(d: float) -> String:
 
 
 func next_view() -> void:
-	_view = (_view + 1) % VIEWS.size()
+	show_view((_view + 1) % VIEWS.size())
+
+
+## Shows the view at this place in VIEWS, if there is one.
+func show_view(index: int) -> void:
+	if index >= VIEWS.size():
+		return
+	_view = index
+	_look_target = 0.0
 	_rider.visible = _view != FIRST_PERSON
 	_place(true)
 	_hud.flash(tr(VIEWS[_view][0]))
@@ -538,6 +551,8 @@ func _build_hud() -> void:
 	_hud.process_mode = Node.PROCESS_MODE_DISABLED  # no pedal-to-start or input until loaded
 	layer.add_child(_hud)
 	_hud.camera_pressed.connect(next_view)
+	_hud.view_picked.connect(show_view)
+	Trainer.look_changed.connect(func(amount): _look_target = amount)
 	_hud.time_of_day_changed.connect(apply_time_of_day)
 	_hud.success.connect(celebrate)
 

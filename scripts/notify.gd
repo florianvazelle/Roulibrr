@@ -46,6 +46,7 @@ func _ready() -> void:
 	var trainer := get_node_or_null("/root/Trainer")  # by path: -s runners compile this without autoload names
 	if trainer:
 		trainer.message.connect(say)
+		trainer.menu_pressed.connect(_on_menu_button)
 
 
 ## Shows text as a notification of kind (ok, info, warn, error). seconds overrides the lifetime; 0 keeps the
@@ -109,6 +110,29 @@ func _input(event: InputEvent) -> void:
 
 func _modal_open() -> bool:
 	return get_tree().root.find_children("*", "Control", true, false).any(func(n): return n is UI.Modal)
+
+
+## A controller's menu button outside a ride, sent as the key that does the same.
+func _on_menu_button(what: String) -> void:
+	var scene := get_tree().current_scene
+	if what == "home":
+		if scene == null or scene.name in [&"MainMenu", &"FreeRide"] or _modal_open():
+			return
+		if not scene.name in [&"WorkoutEditor", &"RouteEditor", &"RideReport"]:
+			UI.go(get_tree(), "main_menu")
+			return
+		what = "ui_cancel"  # Back asks about unsaved work first
+	var window := get_tree().root
+	if window.gui_get_focus_owner() == null and what != "ui_cancel":
+		var first: Control = scene.find_next_valid_focus() if scene is Control else null
+		if first:
+			first.grab_focus()
+		return
+	for pressed in [true, false]:
+		var event := InputEventAction.new()
+		event.action = what
+		event.pressed = pressed
+		Input.parse_input_event(event)
 
 
 ## Picks the screen's notify_anchor and sizes the box to its text within that anchor's width. Sides, set by the

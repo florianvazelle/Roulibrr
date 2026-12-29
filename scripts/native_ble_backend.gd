@@ -2,8 +2,12 @@ class_name NativeBleBackend
 extends BleBackend
 ## Desktop Bluetooth through the NativeBle GDExtension (native/ble, btleplug). Polls its events every frame.
 
+## Longest the app waits for its devices to disconnect when it quits.
+const QUIT_WAIT_MS := 1500
+
 var _native: RefCounted  # NativeBle; typed loosely because the class only exists when the library loaded
 var _unavailable_reason := ""
+var _linked := {}  # ids of the connected devices
 
 
 static func library_loaded() -> bool:
@@ -55,9 +59,25 @@ func _process(_delta: float) -> void:
 			handle_event(event)
 
 
+## Linux keeps a device connected after the app quits. A Click v2 then stays in its old, silent session, so let go first.
+func _exit_tree() -> void:
+	for id in _linked:
+		_native.disconnect_device(id)
+	var until := Time.get_ticks_msec() + QUIT_WAIT_MS
+	while not _linked.is_empty() and Time.get_ticks_msec() < until:
+		OS.delay_msec(20)
+		for event in _native.poll():
+			if event[0] == "disconnected":
+				_linked.erase(event[1])
+
+
 ## [kind, id, text, bytes] from the native worker.
 func handle_event(event: Array) -> void:
 	var id: String = event[1]
+	if event[0] == "connected" and _native:
+		_linked[id] = true
+	elif event[0] == "disconnected":
+		_linked.erase(id)
 	match event[0]:
 		"available":
 			availability_changed.emit()

@@ -71,8 +71,9 @@ static func ui_strings() -> Array:
 			"Trainer", "Speed / cadence", "Heart rate", "Controller", "Pick a trainer", "Pick a power meter",
 			"Pick a speed or cadence sensor", "Pick a heart rate strap", "Pick a controller",
 			"Speed only: ride speed comes from your power",
-			"Shift, + and −. On Click v2, Play and Ride, also: A or right arrow to pause, Z for a lap, left arrow for the camera.",
-			"Shift, pause, laps and camera, on the buttons you set up on the controller or in its app.",
+			ZwiftController.LEFT_HALF_TEXT,
+			"Shift, + and −. Click v2, Play and Ride also pause, start laps, change the camera, switch ERG and finish the ride: the ride screen shows which button does what.",
+			"Shift, pause, laps, camera, workout blocks, ERG and menus, on the buttons you set up on the controller or in its app.",
 			"trainer or power meter"],  # devices_screen KIND_TEXT, SLOTS, PICK_TITLE, capability; KIND_NAMES
 		TrainerList.LABELS.values(), TrainerList.load_models().map(func(m): return m.note), [BleDevice.HELD_TEXT],
 		_const_strings("res://scenes/my_rider.gd", "ROWS").filter(func(s): return s != s.to_lower()),

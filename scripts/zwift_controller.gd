@@ -10,7 +10,6 @@ const ASYNC := "0002"  # button notifications
 const SYNC_RX := "0003"  # commands
 const SYNC_TX := "0004"  # command answers
 const RIDE_ON := [0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E]  # "RideOn"
-const CLICK_V2_ANSWER := [0x02, 0x03]  # after "RideOn"
 const CLICK_V2_START := [0xFF, 0x04, 0x00]
 const CLICK := 0x37
 const PLAY := 0x07
@@ -22,22 +21,33 @@ const RIDE_BUTTONS := {0x1: "left", 0x2: "up", 0x4: "right", 0x8: "down", 0x10: 
 const CLICK_BUTTONS := {1: "plus", 2: "minus"}
 const PLAY_LEFT := {2: "up", 3: "left", 4: "right", 5: "down", 6: "side_left"}
 const PLAY_RIGHT := {2: "y", 3: "z", 4: "a", 5: "b", 6: "side_right"}
-## What each button does during a ride, in RideKeys' action names.
-const ACTIONS := {"plus": "harder", "up": "harder", "y": "harder", "side_right": "harder",
+## What each button does during a ride: RideKeys' action names, and erg, skip and extend, which have no key.
+const ACTIONS := {"plus": "harder", "up": "harder", "side_right": "harder",
 	"shift_up_left": "harder", "shift_up_right": "harder",
-	"minus": "easier", "down": "easier", "b": "easier", "side_left": "easier",
+	"minus": "easier", "b": "easier", "side_left": "easier",
 	"shift_down_left": "easier", "shift_down_right": "easier",
-	"a": "pause", "right": "pause", "z": "lap", "left": "camera"}
+	"a": "pause", "right": "pause", "z": "lap", "left": "camera", "y": "erg", "down": "erg"}
+## Where a Ride or Click v2 differs: it has both halves' buttons, so some are free for the workout.
+const RIDE_ACTIONS := {"down": "easier", "right": "skip", "b": "extend"}
+## The buttons the HUD can name; the others are shifters or carry the same + and − as the screen.
+const LABELLED := ["left", "up", "right", "down", "a", "b", "y", "z"]
+## The labelled buttons on the right half of a Click v2.
+const RIGHT_HALF := ["a", "b", "y", "z"]
+const LEFT_HALF_TEXT := "Without a recent unlock in the Zwift app, this half stops sending presses after about a minute. Connect the right half instead."
 
 var _service := SERVICE
 var _held := []
 var _click_v2 := false
+var _right_half := false  # a Click v2 used by its right half alone: + and B shift
+var _play := {}  # PLAY_LEFT or PLAY_RIGHT once a message told which half this is
 
 
 func _init(backend: BleBackend, device_id: String, device_name: String, device_services: PackedStringArray) -> void:
 	super(backend, device_id, device_name, device_services)
 	if RIDE_SERVICE in services:
 		_service = RIDE_SERVICE
+		_click_v2 = "Click" in device_name  # its handshake answer can be a bare "RideOn", like any controller's
+		_right_half = _click_v2 and not "(left)" in device_name  # only desktop names the half; the right one is advised
 	_backend.subscribe(id, _service, ASYNC)
 	_backend.subscribe(id, _service, SYNC_TX)
 	_backend.write(id, _service, SYNC_RX, PackedByteArray(RIDE_ON))
@@ -48,18 +58,65 @@ func kind_label() -> String:
 
 
 func on_notified(_characteristic: String, bytes: PackedByteArray) -> void:
-	if bytes.slice(0, 8) == PackedByteArray(RIDE_ON + CLICK_V2_ANSWER):
-		_click_v2 = true
-		_backend.write(id, _service, SYNC_RX, PackedByteArray(CLICK_V2_START))
+	if bytes.slice(0, 6) == PackedByteArray(RIDE_ON):
+		if _click_v2:
+			_backend.write(id, _service, SYNC_RX, PackedByteArray(CLICK_V2_START))
 		return
 	var now = buttons(bytes)
 	if now == null:
 		return  # battery, idle or handshake messages
+	if bytes[0] == PLAY:
+		var side = varints(bytes.slice(1)).get(1)
+		if side != null:
+			_play = PLAY_RIGHT if side == 0 else PLAY_LEFT
+	var before := _held
+	_held = now  # first: the ride screen asks is_holding() on a press
 	for button in now:
-		if not button in _held:
-			# a Click v2 sends its − as the Ride's left shift up
-			pressed.emit("easier" if _click_v2 and button == "shift_up_left" else ACTIONS[button])
-	_held = now
+		if not button in before:
+			pressed.emit(action_of(button))
+	for button in before:
+		if not button in now:
+			released.emit(action_of(button))
+
+
+## A lost controller holds nothing.
+func on_disconnected() -> void:
+	super()
+	var before := _held
+	_held = []
+	for button in before:
+		released.emit(action_of(button))
+
+
+## The left half of a Click v2, which Zwift locks. Connected, it also passes on the right half's buttons.
+func is_left_half() -> bool:
+	return _click_v2 and not _right_half
+
+
+func action_of(button: String) -> String:
+	if _right_half and button == "b":
+		button = "minus"  # the real one is on the other half
+	if _click_v2 and button == "shift_up_left":
+		button = "minus"  # a Click v2 sends its − as the Ride's left shift up
+	if _service == RIDE_SERVICE and RIDE_ACTIONS.has(button):
+		return RIDE_ACTIONS[button]
+	return ACTIONS[button]
+
+
+func is_holding(action: String) -> bool:
+	return _held.any(func(b): return action_of(b) == action)
+
+
+## The letter or arrow button of each action this controller has, action -> button. Empty for a Click, for a Play
+## that hasn't told its half yet, and once disconnected.
+func labels() -> Dictionary:
+	var out := {}
+	if state != "connected":
+		return out
+	for button in RIDE_BUTTONS.values() if _service == RIDE_SERVICE else _play.values():
+		if button in (RIGHT_HALF if _right_half else LABELLED) and not out.has(action_of(button)):
+			out[action_of(button)] = button
+	return out
 
 
 ## Names of the buttons held in a button notification, or null for other messages.

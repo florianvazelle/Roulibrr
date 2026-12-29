@@ -107,6 +107,17 @@ func skip() -> void:
 	_apply()
 
 
+## Back to the start of the previous block, or of the first one. A ramp test only goes up.
+func previous() -> void:
+	if done or ends_on_failure:
+		return
+	index = maxi(index - 1, 0)
+	elapsed = block_start(index)
+	recorder.lap()
+	block_changed.emit()
+	_apply()
+
+
 ## Puts a fresh player back where an interrupted ride left it, without laps (the ride already has them).
 func resume_at(at: int, intensity: float) -> void:
 	elapsed = at

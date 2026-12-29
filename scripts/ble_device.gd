@@ -9,6 +9,12 @@ signal message(text: String)
 signal calibration_changed(text: String)
 ## A newly pressed button, as the action it does in a ride.
 signal pressed(action: String)
+## That button let go, or lost with its controller; only from Zwift controllers.
+signal released(action: String)
+## A newly pressed OpenBikeControl button, as what it does outside a ride (ObcButtons.MENU).
+signal menu_pressed(what: String)
+## The rider looks to the side: -1 (left) to 1 (right).
+signal look_changed(amount: float)
 
 ## Readings above this (or below 0: 65 000 W arrives as a negative sint16) are glitches and are dropped.
 const MAX_POWER_W := 3000
@@ -44,6 +50,8 @@ var connected_at := -INF
 var speed_only := false
 var calibrating := false
 var calibration := ""
+## An OpenBikeControl controller that hasn't refused to vibrate; never a trainer, which a refusal could disconnect.
+var can_vibrate := false
 var _seen := {}  # reading -> clock time it last arrived
 var _bike_data := {}  # readings the trainer's own data has supplied: Cycling Power must not alternate with them
 var _backend: BleBackend
@@ -91,6 +99,7 @@ func _init(backend: BleBackend, device_id: String, device_name: String, device_s
 		_backend.subscribe(id, BleProtocol.HEART_RATE, BleProtocol.HR_MEASUREMENT)
 	if ObcButtons.SERVICE in services:  # last: a trainer's control comes first
 		_buttons = ObcButtons.new()
+		can_vibrate = not controllable
 		_backend.subscribe(id, ObcButtons.SERVICE, ObcButtons.STATE)
 		_backend.write(id, ObcButtons.SERVICE, ObcButtons.APP_INFO,
 			ObcButtons.app_info(ProjectSettings.get_setting("application/config/version")))
@@ -153,7 +162,13 @@ func on_notified(characteristic: String, bytes: PackedByteArray) -> void:
 		BleProtocol.FITNESS_MACHINE_STATUS:
 			_on_status(BleProtocol.parse_machine_status(bytes))
 		ObcButtons.STATE:
+			var looked := _buttons.look
 			var action := _buttons.read(bytes, last_data_at - connected_at < ObcButtons.SETTLE_SECONDS)
+			var menu := _buttons.menu  # first: a press can open a dialog, where the same press must not act again
+			if _buttons.look != looked:
+				look_changed.emit(_buttons.look)
+			if menu:
+				menu_pressed.emit(menu)
 			if action:
 				pressed.emit(action)
 
@@ -192,6 +207,8 @@ func on_disconnected() -> void:
 	state = "disconnected"
 	values = {}
 	calibrating = false
+	if _buttons and _buttons.look:
+		look_changed.emit(0.0)
 	state_changed.emit()
 
 

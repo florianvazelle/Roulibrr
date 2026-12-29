@@ -3,6 +3,7 @@ extends Control
 ## Always shown over the 3D world: a route, or the generated road for indoor rides and workouts.
 
 signal camera_pressed
+signal view_picked(index: int)  # a controller names the view
 signal time_of_day_changed
 ## A new best lap; the free ride world celebrates it.
 signal success
@@ -10,6 +11,9 @@ signal success
 ## Below this width, captions and big numbers leave the top row no room for heart rate. Every 16:9 window is 1152 wide.
 const CAPTIONS_WIDTH := 1280
 const FINISH_HOLD_S := 1.0
+## Holding a controller's pause button this long finishes the ride: longer, since a slow press of it is only a pause.
+const CONTROLLER_FINISH_HOLD_S := 2.0
+const SKIP_HOLD_S := 1.0
 ## Seconds without input before the controls fade out while the ride records.
 const HIDE_AFTER_S := 4.0
 const TIME_NAMES := {"morning": "Morning", "golden": "Golden hour", "night": "Night"}
@@ -39,6 +43,7 @@ var _lap: Button
 var _finish: Button
 var _finish_fill: Panel  # grows across Finish while it is held
 var _finish_tween: Tween
+var _skip_tween: Tween  # runs while a controller's skip button is held
 var _finish_gap: Control  # keeps Finish away from Lap; hidden with Finish so Back isn't indented
 var _back: Button
 var _erg: CheckButton
@@ -84,7 +89,15 @@ var _power_strip: PowerStrip
 var _fps: Label
 var _help: Button
 var _keys_card: Control
-var _key_buttons := []  # per row: the controller buttons shown while a Zwift controller is connected
+var _key_buttons := []  # per row: the controller button, filled when the list opens
+var _camera: Button
+var _skip_block: Button  # in workouts, like _more_time
+var _more_time: Button
+var _pair_steps: Array[Button] = []  # the trainer-side + and −
+var _effort_steps: Array[Button] = []  # the simulated rider's + and −
+var _caps: Array[Control] = []  # the controller buttons shown on the controls
+var _caps_for := []  # what they and the legend were built from (_refresh_caps)
+var _legend: HBoxContainer  # small windows: the controller's buttons while the controls are hidden
 var _offer_card: Control
 var _top: HBoxContainer
 var _workout_start := 0  # sample index where the workout began
@@ -148,7 +161,7 @@ func _ready() -> void:
 	_build_controls(left)
 	_view_holder = _holder(right)
 	var view_buttons := UI.row(_view_holder, 8)  # bare buttons over the world, no card
-	UI.icon_button(view_buttons, "camera", "Camera", camera_pressed.emit)
+	_camera = UI.icon_button(view_buttons, "camera", "Camera", camera_pressed.emit)
 	UI.icon_button(view_buttons, "settings", "Settings", open_settings)
 	_help = UI.icon_button(view_buttons, "help", "Keys", _toggle_keys)
 	_help.visible = not DisplayServer.is_touchscreen_available()
@@ -245,7 +258,9 @@ func _ready() -> void:
 	_build_overlays()
 	_build_debug()
 	Recorder.state_changed.connect(_update_buttons)
-	Trainer.control_pressed.connect(_do_action)
+	Trainer.control_pressed.connect(_on_control)
+	Trainer.control_released.connect(_on_control_released)
+	Trainer.riding = true
 	Trainer.devices_changed.connect(_update_buttons)
 	get_viewport().size_changed.connect(_fit)
 	_relayout(false)  # puts the banner in the metrics card; _fit then moves things again for small windows
@@ -356,8 +371,7 @@ func _build_trainer(parent: Control) -> void:
 	var steps := VBoxContainer.new()
 	steps.size_flags_vertical = SIZE_SHRINK_CENTER
 	line.add_child(steps)
-	UI.square_button(steps, "+", _trainer_side.bind(1))
-	UI.square_button(steps, "−", _trainer_side.bind(-1))
+	_pair_steps = [UI.square_button(steps, "+", _trainer_side.bind(1)), UI.square_button(steps, "−", _trainer_side.bind(-1))]
 	_ladder = Control.new()
 	_ladder.custom_minimum_size.y = 22
 	_ladder.mouse_filter = MOUSE_FILTER_IGNORE
@@ -365,15 +379,8 @@ func _build_trainer(parent: Control) -> void:
 	_pair_row.add_child(_ladder)
 	if _workout:
 		var adjust := UI.row(_trainer_stack, 8)
-		UI.button(adjust, "Skip", func():
-			if _player:
-				_player.skip()
-				_note_workout())
-		UI.button(adjust, "+1 min", func():
-			if _player:
-				_player.extend()
-				_workout_graph.segments = _player.segments
-				_note_workout())
+		_skip_block = UI.button(adjust, "Skip", _skip)
+		_more_time = UI.button(adjust, "+1 min", _extend)
 	var effort := VBoxContainer.new()
 	effort.visible = Trainer.trainer is SimulatedTrainer
 	_trainer_stack.add_child(effort)
@@ -388,8 +395,8 @@ func _build_trainer(parent: Control) -> void:
 	var rpm := UI.label(reading, "rpm", "MutedLabel")
 	rpm.size_flags_vertical = SIZE_SHRINK_END
 	UI.align_unit.call_deferred(_effort_value, rpm)
-	UI.square_button(_effort_row, "−", _effort.bind(-SimulatedTrainer.EFFORT_STEP))
-	UI.square_button(_effort_row, "+", _effort.bind(SimulatedTrainer.EFFORT_STEP))
+	var less := UI.square_button(_effort_row, "−", _effort.bind(-SimulatedTrainer.EFFORT_STEP))
+	_effort_steps = [UI.square_button(_effort_row, "+", _effort.bind(SimulatedTrainer.EFFORT_STEP)), less]
 
 
 ## A bar per virtual gear, taller as the gears get harder: the gears below the one in use lit, that one white.
@@ -484,7 +491,7 @@ func _fit() -> void:
 	if _route_map:
 		_route_map.custom_minimum_size = Vector2(90, 56) if compact else Vector2(120, 90)
 	if _route_profile:
-		_route_profile.custom_minimum_size = Vector2(300, 30) if compact else Vector2(220, 40)
+		_route_profile.custom_minimum_size = Vector2(300, 30 if _controller_labels().is_empty() else 18) if compact else Vector2(220, 40)
 		_climb_profile.custom_minimum_size = _route_profile.custom_minimum_size  # the banner keeps its height on a climb
 	var chart_width := 200.0 if compact else 300.0  # small windows: the chart shares its row with the lap card
 	if _workout_graph:
@@ -516,7 +523,7 @@ func _relayout(compact: bool) -> void:
 		_view_holder.reparent(_compact_row, false)
 		_controls_stack.get_parent().remove_theme_stylebox_override("panel")  # floating mid-screen, it needs its card
 		_message_box.reparent(_overlay, false)
-		_overlay.move_child(_message_box, _overlay.get_child_count() - 2)
+		_overlay.move_child(_message_box, _overlay.get_child_count() - 3)  # above the legend
 		_strip.reparent(_bottom_row, false)
 		banner_card.reparent(_banner_row, false)
 		banner_card.theme_type_variation = "HudPanel"
@@ -557,6 +564,14 @@ func _build_floating() -> void:
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	gap.mouse_filter = MOUSE_FILTER_IGNORE
 	_overlay.add_child(gap)
+	_legend = UI.row(UI.card(_overlay, true), 6)
+	var slim := UI.box(Color(UI.C.bg, 0.9), UI.NONE, 6, 3)  # one line between the banner and the lap card
+	slim.content_margin_left = 6
+	slim.content_margin_right = 6
+	_legend_card().add_theme_stylebox_override("panel", slim)
+	_legend_card().size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_legend_card().mouse_filter = MOUSE_FILTER_IGNORE
+	_legend_card().hide()
 	_overlay_bottom = Control.new()
 	_overlay_bottom.mouse_filter = MOUSE_FILTER_IGNORE
 	_overlay.add_child(_overlay_bottom)
@@ -566,7 +581,7 @@ func _build_floating() -> void:
 
 func _place_floating() -> void:
 	_overlay_top.custom_minimum_size.y = _top.size.y + 8
-	_overlay_bottom.custom_minimum_size.y = _bottom_row.size.y + 8
+	_overlay_bottom.custom_minimum_size.y = _bottom_row.size.y  # no more: on a route the legend just fits above it
 
 
 ## The "More" card is as tall as its controls, up to what leaves Close and a margin inside the window.
@@ -578,10 +593,12 @@ func _toggle_more() -> void:
 	_more_card.get_parent().visible = not _more_card.get_parent().visible
 
 
-## Fades the controls out after HIDE_AFTER_S without input while recording; shows them in any other state.
+## Fades the controls out after HIDE_AFTER_S without input while recording; shows them in any other state, and in
+## large windows as long as they show the controller's buttons.
 func _auto_hide(delta: float) -> void:
 	var may_hide: bool = Recorder.state == RideRecorder.State.RECORDING and not _keys_card.visible \
-		and not _more_card.get_parent().visible and not _offer_card.get_parent().visible and not (_finish_tween and _finish_tween.is_running())
+		and not _more_card.get_parent().visible and not _offer_card.get_parent().visible and not (_finish_tween and _finish_tween.is_running()) \
+		and (_layout_compact or _controller_labels().is_empty())
 	_idle_s = _idle_s + delta if may_hide else 0.0
 	if _idle_s >= HIDE_AFTER_S and not _controls_hidden:
 		_set_controls_hidden(true)
@@ -606,7 +623,10 @@ func _set_controls_hidden(hidden: bool) -> void:
 			holder.custom_minimum_size = holder.size
 			var fade := create_tween()
 			fade.tween_property(child, "modulate:a", 0.0, 0.2)
-			fade.tween_callback(func(): child.visible = not _controls_hidden)
+			fade.tween_callback(func():
+				child.visible = not _controls_hidden
+				if _layout_compact and _controls_hidden:
+					holder.custom_minimum_size = Vector2.ZERO)  # floating, they keep nothing in place: the legend goes there
 		else:
 			holder.custom_minimum_size = Vector2.ZERO
 			child.visible = true
@@ -701,6 +721,9 @@ func _process(_delta: float) -> void:
 	if GraphicsService.should_offer(Graphics.avg30(), Graphics.settings.preset, Graphics.offered):
 		_offer_low_fps()
 	_auto_hide(_delta)
+	_refresh_caps()
+	if Recorder.state != RideRecorder.State.RECORDING or _offer_card.get_parent().visible:
+		visible = true  # hidden with a controller's HUD button, but the rider has something to read or choose
 	if Demo.active and moving >= Demo.SECONDS and Recorder.state == RideRecorder.State.RECORDING:
 		finish_ride()
 
@@ -839,6 +862,8 @@ func _start_workout(note := {}) -> void:
 		_player.resume_at(int(note.elapsed) + samples - int(note.at), note.offset)
 		_workout_graph.segments = _player.segments
 	Audio.watch_workout(_player, Recorder)
+	_player.block_changed.connect(Trainer.vibrate.bind(ObcButtons.DOUBLE_PULSE))
+	_player.completed.connect(Trainer.vibrate.bind(ObcButtons.SUCCESS))
 	_player.completed.connect(finish_ride.bind(tr("Workout complete.")))
 	_player.block_changed.connect(_block_changed)
 	_note_workout()
@@ -850,6 +875,25 @@ func _note_workout() -> void:
 		"offset": _player.offset, "elapsed": _player.elapsed, "at": Recorder.ride.samples.t.size()})
 
 
+func _skip() -> void:
+	if _player:
+		_player.skip()
+		_note_workout()
+
+
+func _previous() -> void:
+	if _player:
+		_player.previous()
+		_note_workout()
+
+
+func _extend() -> void:
+	if _player:
+		_player.extend()
+		_workout_graph.segments = _player.segments
+		_note_workout()
+
+
 func _set_offset(step: float) -> void:
 	if _player:
 		_player.set_offset(_player.offset + step)
@@ -857,6 +901,7 @@ func _set_offset(step: float) -> void:
 
 
 func _exit_tree() -> void:
+	Trainer.riding = false
 	WorkoutLibrary.selected = {}  # the next ride from the menu is a free ride
 	if Trainer.free_erg:
 		Trainer.set_road_grade(0.0)  # first: release_power sends the road at once, not the last climb
@@ -872,6 +917,15 @@ func _set_erg(on: bool) -> void:
 		Trainer.hold_power(Recorder.ride.get("samples", {}).get("power", []), Profile.data.ftp_w)
 	else:
 		Trainer.release_power()
+
+
+## The switch works now: shown, not locked by a free ride block, and in a workout only once it runs.
+func _erg_usable() -> bool:
+	return _erg != null and _erg.visible and not _erg.disabled and (_workout.is_empty() or _running_workout())
+
+
+func _running_workout() -> bool:
+	return _player != null and not _player.done
 
 
 func _effort(rpm: int) -> void:
@@ -903,9 +957,11 @@ func _on_trainer_side(action: String) -> void:
 ## Ride keys (RideKeys) in _input, so a focused button never swallows them; holding harder/easier repeats.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		visible = true
 		_reveal()
 	elif (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed:
-		if _reveal():
+		if not visible or _reveal():
+			visible = true
 			_swallow_until = Time.get_ticks_msec() + 200
 		if Time.get_ticks_msec() < _swallow_until:
 			get_viewport().set_input_as_handled()  # this tap only brings the controls back
@@ -925,17 +981,46 @@ func _input(event: InputEvent) -> void:
 	_do_action(action)
 
 
-## Runs a RideKeys action, from a key or a controller button.
+## A controller button: its action at once, and a hold for what can't be undone. Only a Zwift controller tells when
+## a button is let go, so only its buttons hold.
+func _on_control(action: String) -> void:
+	_do_action(action)
+	var zwift := Trainer.controller as ZwiftController
+	if _settings or zwift == null or not zwift.is_holding(action):
+		return
+	if action == "pause" and Recorder.state != RideRecorder.State.IDLE:
+		_finish_down(CONTROLLER_FINISH_HOLD_S)
+	elif action == "skip" and _running_workout():
+		_skip_tween = create_tween()
+		_skip_tween.tween_interval(SKIP_HOLD_S)
+		_skip_tween.tween_callback(_skip)
+
+
+func _on_control_released(action: String) -> void:
+	if action == "pause":
+		_finish_up(false)  # the press was a pause: nothing to explain
+	elif action == "skip" and _skip_tween and _skip_tween.is_running():
+		_skip_tween.kill()
+		flash(tr("Hold to skip"))
+
+
+## Runs a RideKeys action, from a key or a controller button, or one only controllers have, some with a value
+## ("gear:12", see ObcButtons).
 func _do_action(action: String) -> void:
 	if _settings:
 		return
 	_reveal()
+	var value := action.get_slice(":", 1).to_int() if ":" in action else -1
+	action = action.get_slice(":", 0)
 	if action == "help":
 		_toggle_keys()
 	elif action == "debug":
 		_debug_label.get_parent().visible = not _debug_label.get_parent().visible
 	elif action == "camera":
-		camera_pressed.emit()
+		if value < 0:
+			camera_pressed.emit()
+		else:
+			view_picked.emit(value)
 	elif action == "pause":
 		if Recorder.state != RideRecorder.State.IDLE:  # before the first pedal stroke there is nothing to pause
 			_toggle_pause()
@@ -945,8 +1030,66 @@ func _do_action(action: String) -> void:
 	elif action == "lap":
 		if Recorder.state == RideRecorder.State.RECORDING:
 			Recorder.lap()
+	elif action == "erg":
+		if _erg_usable():
+			_erg.button_pressed = not _erg.button_pressed
+			flash(tr("ERG on") if _erg.button_pressed else tr("ERG off"))  # small windows hide the switch
+	elif action == "extend":
+		if _running_workout():
+			_extend()
+	elif action == "skip":
+		pass  # needs a hold: _on_control
+	elif action == "skip_now":  # the rider chose this button for it, and BikeControl can't send a hold
+		if _running_workout():
+			_skip()
+	elif action == "previous":
+		if _running_workout():
+			_previous()
+	elif action == "break":
+		if Recorder.state == RideRecorder.State.RECORDING:
+			_toggle_pause()
+	elif action == "cruise":
+		_cruise(value)
+	elif action == "gear":
+		if Trainer.gears_active():
+			Trainer.shift(value - Trainer.gear)
+	elif action == "hud":
+		visible = not visible
+	elif action == "map":
+		if _route_map:
+			_route_map.visible = not _route_map.visible
+	elif action == "menu":
+		open_settings()
+	elif action == "screenshot":
+		_screenshot()
 	else:
 		RideKeys.apply(1 if action == "harder" else -1, Trainer, _on_trainer_side)
+
+
+## Holds a power in a free ride: these watts, or for -1 what the ERG switch does.
+func _cruise(watts: int) -> void:
+	if _workout or not _erg_usable():
+		return
+	if watts < 0:
+		_do_action("erg")
+		return
+	_erg.button_pressed = true
+	Trainer.set_erg(clampi(watts, TrainerService.MIN_FREE_ERG, TrainerService.MAX_FREE_ERG))
+	flash(tr("ERG on"))
+
+
+## Saves what is on the screen without a dialog: the rider is pedalling.
+func _screenshot() -> void:
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image == null:
+		Notify.say(tr("Could not make the image."), "error")
+		return
+	var name := "roulibrr-%s.png" % Time.get_datetime_string_from_system().replace(":", "-")
+	if OS.has_feature("web") or OS.has_feature("android"):
+		ActivityExport.deliver_bytes(image.save_png_to_buffer(), name, "image/png", "", self, flash)
+	else:
+		Notify.result(ActivityExport.save_picture(image.save_png_to_buffer(), ActivityExport.pictures_dir(), name))
 
 
 ## The key list and the low frame rate offer, centred over the HUD and hidden until needed.
@@ -1002,18 +1145,65 @@ func _build_overlays() -> void:
 	_more_card.get_parent().hide()
 
 
-## The Zwift controller buttons that do an action, at the end of its row in the key list.
+## The connected controller's button for an action, at the end of its row in the key list (see _toggle_keys).
 func _controller_buttons(line: Control, action: String) -> void:
 	var group := UI.row(line, 4)
+	group.set_meta("action", action)
 	_key_buttons.append(group)
 	UI.icon(group, "controller", UI.C.muted, 20)
-	for button in ZwiftController.ACTIONS:
-		if ZwiftController.ACTIONS[button] != action:
+
+
+## action -> the letter or arrow button of the connected controller, or {} when it has none to show.
+func _controller_labels() -> Dictionary:
+	var zwift := Trainer.controller as ZwiftController
+	return zwift.labels() if zwift else {}
+
+
+func _legend_card() -> Control:
+	return _legend.get_parent().get_parent()
+
+
+## Shows the controller's buttons on the controls they operate, and in small windows in the legend while the
+## controls are hidden. Rebuilds them only when the controller or what its buttons do now changes.
+func _refresh_caps() -> void:
+	var labels := _controller_labels()
+	var steps := RideKeys.target(Trainer, not _workout.is_empty())
+	var now := [labels, steps, _erg_usable(), _running_workout(), TranslationServer.get_locale()]
+	_legend_card().visible = _layout_compact and not _controls_holder.get_child(0).visible and not labels.is_empty()
+	if now == _caps_for:
+		return
+	_caps_for = now
+	_fit()  # small windows: the route profile makes room for the legend
+	for cap in _caps:
+		cap.free()
+	_caps.clear()
+	for child in _legend.get_children():
+		child.free()
+	var pair := _effort_steps if steps == "effort" else _pair_steps
+	for entry in [[pair[0], "harder", steps != ""], [pair[1], "easier", steps != ""], [_pause, "pause", true], [_lap, "lap", true],
+			[_camera, "camera", true], [_erg, "erg", _erg_usable()], [_more_time, "extend", _running_workout()],
+			[_skip_block, "skip", _running_workout()], [_finish, "pause", true]]:
+		var button: Button = entry[0]
+		if button == null or not labels.has(entry[1]):
 			continue
-		if button in ["left", "right"]:
-			UI.icon(group, "chevron", UI.C.text, 20).flip_h = button == "left"
+		var hold: bool = button in [_skip_block, _finish]
+		var cap := UI.controller_cap(button, labels[entry[1]], hold)
+		cap.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT, PRESET_MODE_MINSIZE)
+		cap.grow_horizontal = GROW_DIRECTION_BEGIN
+		cap.grow_vertical = GROW_DIRECTION_BEGIN
+		cap.position += Vector2(4, 0 if button == _pair_steps[0] else 8)  # over the corner, clear of the button's words and of −
+		_caps.append(cap)
+		if not entry[2]:
+			continue
+		var item := UI.row(_legend, 3)
+		UI.controller_cap(item, labels[entry[1]], hold)
+		if button.icon:
+			UI.icon(item, {_pause: "pause", _lap: "flag", _camera: "camera", _finish: "stop"}[button], UI.C.text, 16)
 		else:
-			UI.keycap(group, button.to_upper())
+			var word := UI.label(item, "", "SmallLabel")
+			word.text = button.text
+			word.add_theme_font_size_override("font_size", 12)
+			word.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 
 
 ## Sound and graphics (the profile screen's, saved the same way) in a modal over the ride. A running ride pauses
@@ -1021,8 +1211,13 @@ func _controller_buttons(line: Control, action: String) -> void:
 func open_settings() -> UI.Modal:
 	if _settings:
 		return _settings
+	_on_control_released("pause")  # a hold must not end the ride behind the modal
+	if _skip_tween:
+		_skip_tween.kill()
 	_settings_paused = Recorder.state == RideRecorder.State.RECORDING or Recorder.auto_paused
 	Recorder.pause()  # also turns an auto-pause into a held one, so pedalling doesn't resume behind the modal
+	Trainer.riding = false
+	visible = true
 	_settings = UI.modal(self, "Settings")
 	var area := ScrollContainer.new()
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1036,15 +1231,21 @@ func open_settings() -> UI.Modal:
 	_settings.add_button("Close", "primary", Callable())
 	_settings.tree_exited.connect(func():
 		_settings = null
+		Trainer.riding = is_inside_tree()
 		if _settings_paused:
 			Recorder.resume())
 	return _settings
 
 
 func _toggle_keys() -> void:
-	var zwift := Trainer.controller as ZwiftController
+	var labels := _controller_labels()
 	for group in _key_buttons:
-		group.visible = zwift != null and zwift.state == "connected"
+		while group.get_child_count() > 1:
+			group.get_child(1).free()
+		var button: String = labels.get(group.get_meta("action"), "")
+		group.visible = button != ""
+		if button:
+			UI.controller_cap(group, button)
 	_keys_card.visible = not _keys_card.visible
 
 
@@ -1094,19 +1295,23 @@ func _update_buttons() -> void:
 	_times_row.visible = idle and not _layout_compact  # small windows keep the time of day in the "More" card
 
 
-## Holding Finish for a second ends the ride; letting go earlier only says how.
-func _finish_down() -> void:
+## Holding Finish for a second, or a controller's pause button for two, ends the ride; letting go of Finish earlier
+## only says how.
+func _finish_down(hold_s := FINISH_HOLD_S) -> void:
+	if _finish_tween:
+		_finish_tween.kill()
 	_finish_fill.size = Vector2(0, _finish.size.y)
 	_finish_tween = create_tween()
-	_finish_tween.tween_property(_finish_fill, "size:x", _finish.size.x, FINISH_HOLD_S)
+	_finish_tween.tween_property(_finish_fill, "size:x", _finish.size.x, hold_s)
 	_finish_tween.tween_callback(finish_ride)
 
 
-func _finish_up() -> void:
+func _finish_up(explain := true) -> void:
 	if _finish_tween and _finish_tween.is_running():
 		_finish_tween.kill()
 		_finish_fill.size.x = 0
-		flash(tr("Hold to finish"))
+		if explain:
+			flash(tr("Hold to finish"))
 
 
 func _toggle_pause() -> void:

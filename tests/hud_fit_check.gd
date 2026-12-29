@@ -20,6 +20,7 @@ func _initialize() -> void:
 		for size in SIZES:
 			await _check(choice, size)
 	await _check_heart_rate()
+	await _check_controller()
 	Demo.active = false
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
@@ -267,12 +268,19 @@ func _check_keys(hud: Control, size: Vector2i) -> void:
 				_fail("%s: 3 rows show buttons only with a controller" % name)
 			hud._toggle_keys()
 	var pause: Array = hud._key_buttons[0].get_children()
-	if pause.size() != 3 or not pause[1] is Label or pause[1].text != "A" or not pause[2].texture.resource_path.ends_with("chevron.svg"):
-		_fail("the pause row shows A and the right arrow")
+	if pause.size() != 2 or _cap_text(pause[1]) != "A":
+		_fail("the pause row shows A only")
 	zwift.on_disconnected()
 	hud._toggle_keys()
 	if hud._key_buttons.any(func(g): return g.visible):
 		_fail("a controller that dropped shows no buttons")
+	hud._toggle_keys()
+	var play := ZwiftController.new(backend, "7", "Zwift Play", PackedStringArray(["0001"]))
+	play.on_notified("0002", PackedByteArray([0x07, 0x08, 0x01]))  # the left half
+	trainer.controller = play
+	hud._toggle_keys()
+	if hud._key_buttons.map(func(g): return _cap_text(g.get_child(1)) if g.visible else "") != ["chevron", "", "chevron"]:
+		_fail("a left Play shows arrows for pause and camera, and no lap button")
 	hud._toggle_keys()
 	trainer.controller = BleDevice.new(backend, "8", "OpenBikeControl", PackedStringArray(["f680"]))
 	hud._toggle_keys()
@@ -298,6 +306,107 @@ func _check_grade(hud: Control, choice: String, name: String, size: Vector2i) ->
 	if not Rect2(Vector2.ZERO, size).encloses(hud._grade.get_global_rect()):
 		_fail("%s: the readout lies inside the window, got %s" % [name, hud._grade.get_global_rect()])
 	_measure(hud, name, size)
+
+
+## What a controller cap shows: "A", "Hold A", or an arrow's icon name.
+func _cap_text(cap: Control) -> String:
+	var parts := []
+	for node in cap.get_child(0).get_children():
+		parts.append(node.text if node is Label else node.texture.resource_path.get_file().get_basename())
+	return " ".join(parts)
+
+
+## A Zwift Ride's buttons show on the controls without moving them, and stay while riding: on the controls in large
+## windows, in the legend in small ones. A Click and an OpenBikeControl device show none.
+func _check_controller() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var backend := BleBackend.new()
+	for size in [Vector2i(593, 356), Vector2i(1152, 648), Vector2i(1280, 720)]:
+		for choice in ["workout", "free", "climb"]:
+			for lang in ["en", "fr", "de", "es", "it", "pt", "nl"]:
+				TranslationServer.set_locale(lang)
+				Demo.prepare(choice, trainer)
+				Demo.active = false
+				trainer.trainer.effort = 140
+				trainer.trainer._update()
+				trainer.controller = null
+				var viewport := SubViewport.new()
+				viewport.size = size
+				root.add_child(viewport)
+				var hud: Control = load("res://scenes/ride_screen.tscn").instantiate()
+				viewport.add_child(hud)
+				for i in 10:
+					await process_frame
+				var name := "%s at %dx%d, %s, controller" % [choice, size.x, size.y, lang]
+				var buttons := hud.find_children("*", "Button", true, false)
+				var before := buttons.map(func(b): return b.size)
+				trainer.controller = ZwiftController.new(backend, "9", "Zwift Ride", PackedStringArray(["fc82"]))
+				for i in 3:
+					await process_frame
+				if buttons.map(func(b): return b.size) != before:
+					_fail("%s: the caps change a button's size" % name)
+				_measure(hud, name, size)
+				for cap in hud._caps:
+					if cap.is_visible_in_tree() and not Rect2(Vector2.ZERO, size).encloses(cap.get_global_rect()):
+						_fail("%s: a cap is outside the window, %s" % [name, cap.get_global_rect()])
+				if lang == "en":
+					var on := {}
+					for cap in hud._caps:
+						on[cap.get_parent()] = _cap_text(cap)
+					var want := {hud._pause: "A", hud._lap: "Z", hud._finish: "Hold A", hud._camera: "chevron", hud._erg: "Y"}
+					if choice == "workout":
+						want.merge({hud._skip_block: "Hold chevron", hud._more_time: "B"})
+					var pair: Array = hud._effort_steps if RideKeys.target(trainer, choice == "workout") == "effort" else hud._pair_steps
+					want.merge({pair[0]: "chevron-up", pair[1]: "chevron-down"})
+					if on != want:
+						_fail("%s: shows %s, want %s" % [name, on.values(), want.values()])
+				if choice == "climb":  # the tallest banner
+					var climb: Dictionary = RouteLibrary.selected.climbs()[0]
+					hud.show_climb(climb, climb.start + 100.0, 60)
+				hud._idle_s = hud.HIDE_AFTER_S
+				await create_timer(0.3).timeout
+				var legend: Control = hud._legend_card()
+				if UI.is_compact(size):
+					_check_legend(hud, name, size)
+					hud._reveal()
+					for i in 2:
+						await process_frame
+					if legend.visible:
+						_fail("%s: the legend goes when the controls show" % name)
+				elif hud._controls_hidden or legend.visible:
+					_fail("%s: the controls stay and there is no legend" % name)
+				if lang == "en":
+					trainer.controller.on_disconnected()
+					await process_frame
+					await process_frame
+					if not hud._caps.is_empty():
+						_fail("%s: a controller that dropped shows nothing" % name)
+					for other in [ZwiftController.new(backend, "8", "Zwift Click", PackedStringArray(["0001"])), BleDevice.new(backend, "7", "OBC", PackedStringArray(["f680"]))]:
+						trainer.controller = other
+						hud._idle_s = hud.HIDE_AFTER_S
+						await create_timer(0.3).timeout
+						if not hud._caps.is_empty() or not hud._controls_hidden or legend.visible:
+							_fail("%s: %s shows no buttons and the controls fade" % [name, other.display_name])
+						hud._reveal()
+				trainer.controller = null
+				viewport.free()
+				if recorder.state != RideRecorder.State.IDLE:
+					recorder.finish()
+				recorder.discard_current()
+	TranslationServer.set_locale("en")
+	backend.free()
+
+
+## One line, inside the window, clear of every other card.
+func _check_legend(hud: Control, name: String, size: Vector2i) -> void:
+	var legend: Control = hud._legend_card()
+	var rect := legend.get_global_rect()
+	if not legend.is_visible_in_tree() or not Rect2(Vector2.ZERO, size).encloses(rect):
+		_fail("%s: the legend shows inside the window, %s" % [name, rect])
+	for panel in hud._page.find_children("*", "PanelContainer", true, false):
+		if panel.is_visible_in_tree() and panel.get_global_rect().intersects(rect):
+			_fail("%s: the legend covers a card, %s over %s" % [name, rect, panel.get_global_rect()])
 
 
 func _measure(hud: Control, name: String, size: Vector2i) -> void:

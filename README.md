@@ -82,7 +82,8 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 - **Spin-down calibration**, trainer mass and max grade
 - **Calm reconnection** when a trainer drops or sleeps
 - **Virtual shifting** with 24 gears, felt relative to the real gear your bike stays in
-- **Zwift Click, Play and Ride** controllers to shift; the Click v2, Play and Ride also pause, start laps and change the camera
+- **Zwift Click, Play and Ride** controllers to shift; the Click v2, Play and Ride also pause, start laps, change the camera, switch ERG and finish the ride, with each button shown on the ride screen
+- **OpenBikeControl** controllers, including the BikeControl app on a phone, to shift, pause, start laps, skip workout blocks, switch ERG, change or turn the camera and move through the menus
 - A list of **38 supported trainers**, with what's tested
 - A **demo mode** with a simulated trainer
 

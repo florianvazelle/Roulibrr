@@ -147,6 +147,41 @@ func test_skip_starts_lap(t) -> void:
 	_free(o)
 
 
+func test_previous_block(t) -> void:
+	var o := _player(t, [{"duration": 60, "from": 50.0, "to": 50.0}, {"duration": 60, "from": 80.0, "to": 80.0}, {"duration": 60, "from": 100.0, "to": 100.0}])
+	var player: WorkoutPlayer = o[0]
+	player.extend()  # the first block lasts 120 s
+	_run(o[2], 200)
+	player.previous()
+	t.check(player.index == 1 and player.elapsed == 120 and o[1].erg_watts == 160, "20 s into the third, back to the second: %d %d" % [player.index, player.elapsed])
+	t.check(o[2].ride.laps == [0, 120, 180, 200] and o[2].ride.samples.t.size() == 200, "in a new lap, the data kept: %s" % [o[2].ride.laps])
+	player.previous()
+	_run(o[2], 5)
+	player.previous()
+	t.check(player.index == 0 and player.elapsed == 0, "the first block starts again")
+	player.index = 2
+	player.ends_on_failure = true
+	player.previous()
+	t.check(player.index == 2, "a ramp test goes on")
+	player.ends_on_failure = false
+	player.done = true
+	player.previous()
+	t.check(player.index == 2, "a complete workout too")
+	_free(o)
+
+
+func test_save_picture(t) -> void:
+	t.clean(DIR)
+	var dir := ProjectSettings.globalize_path(DIR)
+	var saved := ActivityExport.save_picture(PackedByteArray([1, 2]), dir, "a.png")
+	t.check(saved.ok and FileAccess.get_file_as_bytes(dir.path_join("a.png")).size() == 2 and saved.message.contains("a.png"), "saved: %s" % saved)
+	DirAccess.make_dir_recursive_absolute(dir.path_join("Images"))
+	t.check(ActivityExport.pictures_dir("/p", dir) == "/p" and ActivityExport.pictures_dir("", dir) == dir.path_join("Images")
+		and ActivityExport.pictures_dir("", dir.path_join("Images")) == dir.path_join("Images"), "the system's folder, else Images, else home")
+	var lost := ActivityExport.save_picture(PackedByteArray([1]), dir.path_join("missing"), "a.png")
+	t.check(not lost.ok and lost.message != "", "a missing folder is told: %s" % lost)
+
+
 func test_seven_blocks_seven_laps(t) -> void:
 	var segments := []
 	for i in 7:

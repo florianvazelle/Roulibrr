@@ -24,11 +24,14 @@ func _initialize() -> void:
 	await _route_editor_keys()
 	await _screens_fit()
 	await _controller_buttons()
+	await _open_buttons_ride()
 	await _controller_tile()
 	await _bluetooth_log()
 	await _calibrate_button()
 	await _power_meter_alone()  # late: its notifications would take an Esc from the checks above
 	await _home_card()  # late for the same reason
+	await _controller_holds()  # late: it changes scene too
+	await _open_buttons_menus()  # late: it changes scene too
 	await _rider_button()  # last: it changes scene
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
@@ -501,6 +504,11 @@ func _free_ride_erg() -> void:
 ## Records scans and connections; the checks below send its events by hand.
 class FakeBackend extends BleBackend:
 	var scans := []
+	var vibrations := []
+
+	func _write(_id: String, _service: String, characteristic: String, bytes: PackedByteArray) -> void:
+		if characteristic == ObcButtons.VIBRATION:
+			vibrations.append(bytes[1])
 
 	func is_available() -> bool:
 		return true
@@ -573,6 +581,345 @@ func _controller_buttons() -> void:
 	recorder.current_path = saved_path
 
 
+## A Zwift Ride message with these button bits pressed, through a connected controller.
+func _hold(zwift: ZwiftController, pressed: int) -> void:
+	var out := PackedByteArray([0x23, 0x08])
+	var value := 0xFFFFFFFF & ~pressed
+	while value >= 0x80:
+		out.append(value & 0x7F | 0x80)
+		value >>= 7
+	out.append(value)
+	zwift.on_notified("0002", out)
+
+
+func _zwift_ride(trainer: TrainerService, backend: BleBackend) -> ZwiftController:
+	var zwift := ZwiftController.new(backend, "9", "Zwift Ride", PackedStringArray(["fc82"]))
+	zwift.pressed.connect(trainer.control_pressed.emit)
+	zwift.released.connect(trainer.control_released.emit)
+	trainer.controller = zwift
+	return zwift
+
+
+## ERG, +1 min, Skip and Finish from a Zwift Ride: what can't be undone needs a hold, and anything that breaks the
+## hold leaves the ride going.
+func _controller_holds() -> void:
+	const A := 0x10
+	const B := 0x20
+	const Y := 0x40
+	const RIGHT := 0x4
+	TranslationServer.set_locale("en")
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var saved := [recorder.current_path, RideHistory.dir]
+	recorder.current_path = DIR + "/current.jsonl"
+	RideHistory.dir = DIR
+	var backend := BleBackend.new()
+	Demo.prepare("workout", trainer)
+	Demo.active = false
+	trainer.trainer.effort = 0
+	trainer.trainer._update()
+	var hud := await _open_hud()
+	var zwift := _zwift_ride(trainer, backend)
+	for button in [Y, B]:
+		_hold(zwift, button)
+		_hold(zwift, 0)
+	_hold(zwift, A | RIGHT)
+	await create_timer(2.3).timeout
+	_hold(zwift, 0)
+	check(recorder.state == RideRecorder.State.IDLE and hud._erg.button_pressed and hud._player == null, "before the start, the buttons do nothing, held or not")
+	trainer.trainer.effort = 80
+	trainer.trainer._update()
+	for i in 10:
+		await process_frame
+	check(recorder.state == RideRecorder.State.RECORDING, "pedalling starts the workout")
+	var player: WorkoutPlayer = hud._player
+	var lasts: int = player.current().duration
+	_hold(zwift, B)
+	_hold(zwift, 0)
+	check(player.current().duration == lasts + 60, "B adds a minute")
+	_hold(zwift, Y)
+	_hold(zwift, 0)
+	check(not hud._erg.button_pressed and not player.erg, "Y turns the workout's ERG off")
+	_hold(zwift, Y)
+	_hold(zwift, 0)
+	check(hud._erg.button_pressed and player.erg, "and on again")
+	hud._erg.disabled = true  # as in a free ride block
+	_hold(zwift, Y)
+	_hold(zwift, 0)
+	check(hud._erg.button_pressed and player.erg, "a locked switch stays")
+	hud._erg.disabled = false
+	_hold(zwift, RIGHT)
+	await create_timer(0.3).timeout
+	_hold(zwift, 0)
+	await create_timer(1.0).timeout
+	check(player.index == 0, "a tap on the right arrow skips nothing")
+	_hold(zwift, RIGHT)
+	await create_timer(2.3).timeout
+	_hold(zwift, 0)
+	check(player.index == 1, "holding it skips one block: %d" % player.index)
+	_hold(zwift, A)
+	check(recorder.state == RideRecorder.State.PAUSED, "A pauses at once")
+	await create_timer(1.2).timeout
+	check(hud._finish_fill.size.x > 1.0, "and fills Finish while held")
+	_hold(zwift, 0)
+	await create_timer(1.2).timeout
+	check(recorder.state == RideRecorder.State.PAUSED and hud._finish_fill.size.x == 0.0, "let go early, the ride is only paused")
+	_hold(zwift, A)
+	_hold(zwift, 0)
+	_hold(zwift, A)
+	await create_timer(0.5).timeout
+	var settings: Control = hud.open_settings()
+	await create_timer(2.0).timeout
+	check(recorder.state == RideRecorder.State.PAUSED, "opening Settings breaks the hold")
+	settings.close()
+	await create_timer(0.4).timeout
+	_hold(zwift, 0)
+	trainer.control_pressed.emit("pause")
+	await create_timer(2.3).timeout
+	check(recorder.state != RideRecorder.State.IDLE, "a pause from a device that doesn't tell releases never finishes")
+	_hold(zwift, A)
+	await create_timer(0.5).timeout
+	zwift.on_disconnected()
+	await create_timer(2.0).timeout
+	check(recorder.state != RideRecorder.State.IDLE, "neither does a controller lost while held")
+	zwift = _zwift_ride(trainer, backend)
+	trainer.trainer.effort = 0  # this HUD outlives the scene change, and pedalling would start a new ride
+	trainer.trainer._update()
+	_hold(zwift, A)
+	await create_timer(2.8).timeout
+	check(recorder.state == RideRecorder.State.IDLE and current_scene != null and current_scene.name == "RideReport", "held for 2 s, A finishes the ride and opens its report: %s" % current_scene)
+	trainer.controller = null
+	hud.get_parent().free()
+	if current_scene:
+		current_scene.free()
+	backend.free()
+	recorder.discard_current()
+	recorder.current_path = saved[0]
+	RideHistory.dir = saved[1]
+
+
+## Presses and releases an OpenBikeControl button, through the service's own handling.
+func _obc_press(trainer: TrainerService, id: int, value := 1) -> void:
+	for state in [value, 0]:
+		trainer.backend.notified.emit("obc", "f681", PackedByteArray([0x01, id, state]))
+
+
+## Connects an OpenBikeControl controller through a fake backend, past the time its buttons are ignored.
+## Returns what _obc_drop puts back.
+func _obc_connect(trainer: TrainerService) -> Array:
+	var saved := [trainer.backend, trainer.devices_path, trainer.remembered]
+	DirAccess.make_dir_recursive_absolute(DIR)
+	trainer.devices_path = DIR + "/devices.json"  # never the rider's own devices
+	trainer.remembered = {}
+	trainer.attach_backend(FakeBackend.new())
+	trainer.scan("controller")
+	trainer.backend.connected.emit("obc", PackedStringArray(["f680"]))
+	trainer.controller.connected_at -= 10.0
+	return saved
+
+
+func _obc_drop(trainer: TrainerService, saved: Array) -> void:
+	trainer.disconnect_kind("controller")
+	trainer.backend.free()
+	trainer.backend = saved[0]
+	trainer.devices_path = saved[1]
+	trainer.remembered = saved[2]
+
+
+## Every OpenBikeControl ride button on a real ride screen, in a free ride and in a workout.
+func _open_buttons_ride() -> void:
+	const SKIP := 0x32
+	const PREVIOUS := 0x36
+	const MODE := 0x38
+	const BREAK := 0x39
+	const CRUISE := 0x3C
+	TranslationServer.set_locale("en")
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var saved_path := recorder.current_path
+	recorder.current_path = DIR + "/current.jsonl"
+	var saved := _obc_connect(trainer)
+	var hud := await _ride_hud("free")
+	trainer.trainer.effort = 80
+	trainer.trainer._update()
+	for i in 10:
+		await process_frame
+	check(recorder.state == RideRecorder.State.RECORDING and trainer.riding, "the ride records and takes the buttons")
+	_obc_press(trainer, 0x03, 13)
+	check(trainer.gear == 12, "Gear Set picks gear 12: %d" % trainer.gear)
+	_obc_press(trainer, 0x03, 200)
+	check(trainer.gear == 24, "or the nearest one: %d" % trainer.gear)
+	var views := []
+	hud.view_picked.connect(func(index): views.append(index))
+	hud.camera_pressed.connect(func(): views.append("next"))
+	_obc_press(trainer, 0x40)
+	_obc_press(trainer, 0x40, 3)
+	check(views == ["next", 1], "Camera View, next and by name: %s" % [views])
+	for id in [SKIP, PREVIOUS, 0x14, 0x15, 0x17]:
+		_obc_press(trainer, id)
+	await process_frame
+	check(recorder.state == RideRecorder.State.RECORDING and hud._settings == null and trainer.riding, "Skip, Previous, Select, Back and Home do nothing in a free ride")
+	_obc_press(trainer, CRUISE, 50)
+	check(hud._erg.button_pressed and trainer.free_erg and trainer.erg_watts == 250, "Cruise Control holds 250 W: %d" % trainer.erg_watts)
+	_obc_press(trainer, 0x03, 5)
+	check(trainer.gear == 24, "with ERG on there is no gear to pick")
+	_obc_press(trainer, CRUISE, 5)
+	check(hud._erg.button_pressed, "a reserved value does nothing")
+	_obc_press(trainer, CRUISE)
+	check(not hud._erg.button_pressed, "pressed, it lets go")
+	_obc_press(trainer, MODE)
+	check(hud._erg.button_pressed, "Change Mode turns ERG on")
+	_obc_press(trainer, MODE)
+	check(not hud._erg.button_pressed, "and off")
+	_obc_press(trainer, 0x44)
+	await process_frame
+	check(not hud.visible, "HUD Toggle hides the HUD")
+	_obc_press(trainer, 0x01)
+	await process_frame
+	check(not hud.visible, "another button leaves it hidden")
+	_obc_press(trainer, 0x44)
+	check(hud.visible, "again, it is back")
+	_obc_press(trainer, 0x44)
+	hud.get_viewport().push_input(InputEventMouseMotion.new())
+	check(hud.visible, "the mouse brings it back")
+	_obc_press(trainer, 0x44)
+	_obc_press(trainer, BREAK)
+	await process_frame
+	check(recorder.state == RideRecorder.State.PAUSED and hud.visible, "Take a Break pauses, and a pause brings the HUD back")
+	_obc_press(trainer, BREAK)
+	check(recorder.state == RideRecorder.State.PAUSED, "a second one stays paused")
+	_obc_press(trainer, 0x34)
+	check(recorder.state == RideRecorder.State.RECORDING, "Resume rides on")
+	_obc_press(trainer, 0x45)  # a free ride has no map
+	check(hud._route_map == null, "no map, nothing to toggle")
+	_obc_press(trainer, 0x16)
+	check(hud._settings != null and not trainer.riding, "Menu opens Settings")
+	await create_timer(0.4).timeout
+	hud.get_parent().free()
+	check(not trainer.riding, "a closed ride no longer takes the buttons")
+	recorder.finish()
+	recorder.discard_current()
+
+	hud = await _ride_hud("climb")
+	check(hud._route_map != null and hud._route_map.visible, "a route shows its map")
+	_obc_press(trainer, 0x45)
+	check(not hud._route_map.visible, "Map Toggle hides it")
+	_obc_press(trainer, 0x45)
+	check(hud._route_map.visible, "and shows it")
+	hud.get_parent().free()
+	if recorder.state != RideRecorder.State.IDLE:
+		recorder.finish()
+	recorder.discard_current()
+
+	hud = await _ride_hud("workout")
+	trainer.trainer.effort = 80
+	trainer.trainer._update()
+	for i in 10:
+		await process_frame
+	var player: WorkoutPlayer = hud._player
+	check(player != null, "the workout runs")
+	trainer.backend.vibrations.clear()
+	_obc_press(trainer, SKIP)
+	check(player.index == 1, "one press skips one block: %d" % player.index)
+	check(trainer.backend.vibrations == [ObcButtons.DOUBLE_PULSE], "a new block vibrates twice: %s" % [trainer.backend.vibrations])
+	_obc_press(trainer, PREVIOUS)
+	check(player.index == 0 and player.elapsed == 0, "Previous Interval goes back: %d" % player.index)
+	_obc_press(trainer, CRUISE, 50)
+	check(player.erg and trainer.erg_watts != 250, "Cruise Control does nothing in a workout")
+	_obc_press(trainer, MODE)
+	check(not player.erg, "Change Mode turns the workout's ERG off")
+	player.completed.disconnect(player.completed.get_connections().filter(func(c): return c.callable.get_method() == "finish_ride")[0].callable)  # it would change scene
+	trainer.backend.vibrations.clear()
+	player.index = player.segments.size() - 1
+	player.elapsed = player.block_start(player.index)
+	_obc_press(trainer, SKIP)
+	check(player.done and trainer.backend.vibrations == [ObcButtons.SUCCESS], "the end has its own pattern: %s" % [trainer.backend.vibrations])
+	hud.get_parent().free()
+	recorder.finish()
+	recorder.discard_current()
+	recorder.current_path = saved_path
+	_obc_drop(trainer, saved)
+
+
+func _scene_after(name: String) -> bool:
+	for i in 120:
+		await process_frame
+		if current_scene and current_scene.name == name:
+			await create_timer(0.6).timeout  # the screen's entrance
+			return true
+	return false
+
+
+## The menu buttons of an OpenBikeControl controller on real screens, and Back in the Settings over a ride.
+func _open_buttons_menus() -> void:
+	var trainer: TrainerService = root.get_node("Trainer")
+	var recorder: RideRecorder = root.get_node("Recorder")
+	var saved_path := recorder.current_path
+	recorder.current_path = DIR + "/current.jsonl"
+	var saved := _obc_connect(trainer)
+	var screen := Control.new()
+	screen.size = Vector2(1280, 720)
+	root.add_child(screen)
+	var counts := {"back": 0, "one": 0, "two": 0}
+	var page := UI.screen(screen, "Check")
+	var rows := UI.scroll(page)
+	UI.button(rows, "One", func(): counts.one += 1)
+	UI.button(rows, "Two", func(): counts.two += 1)
+	UI.footer(page, func(): counts.back += 1)
+	await create_timer(0.4).timeout
+	_obc_press(trainer, 0x11)
+	await process_frame
+	await process_frame
+	for state in [1, 0]:  # a + button, set up to shift and to select
+		trainer.backend.notified.emit("obc", "f681", PackedByteArray([0x01, 0x01, state, 0x30, state, 0x14, state]))
+	await process_frame
+	await process_frame
+	check(counts.one == 0 and counts.two == 1, "Down, then one press of Select: %s" % counts)
+	var modal := UI.modal(screen, "Delete", "Delete this ride?")
+	modal.add_button("Cancel", "normal", Callable())
+	await create_timer(0.4).timeout
+	_obc_press(trainer, 0x15)
+	await create_timer(0.4).timeout
+	check(not is_instance_valid(modal) and counts.back == 0, "Back closes the dialog only")
+	_obc_press(trainer, 0x15)
+	await process_frame
+	await process_frame
+	check(counts.back == 1, "then leaves the screen")
+	screen.free()
+
+	load("res://scenes/main_menu.gd").set("_asked", true)  # skip "who's riding?"
+	UI.go(self, "history_screen")
+	check(await _scene_after("HistoryScreen"), "the history opens")
+	_obc_press(trainer, 0x17)
+	check(await _scene_after("MainMenu"), "Home goes to the home screen")
+	UI.go(self, "workout_editor")
+	check(await _scene_after("WorkoutEditor"), "the editor opens")
+	current_scene._dirty = true
+	_obc_press(trainer, 0x17)
+	await create_timer(0.6).timeout
+	check(current_scene.name == "WorkoutEditor" and root.find_children("*", "Control", true, false).any(func(n): return n is UI.Modal), "Home asks about unsaved work first")
+	current_scene.free()
+
+	var hud := await _ride_hud("free")
+	trainer.trainer.effort = 80
+	trainer.trainer._update()
+	for i in 10:
+		await process_frame
+	_obc_press(trainer, 0x16)
+	await create_timer(0.4).timeout
+	check(recorder.state == RideRecorder.State.PAUSED, "Menu opens Settings and pauses")
+	hud._settings.close()
+	await create_timer(0.4).timeout
+	check(recorder.state == RideRecorder.State.RECORDING and trainer.riding, "closed, the ride takes the buttons again")
+	trainer.trainer.effort = 0
+	trainer.trainer._update()
+	hud.get_parent().free()
+	recorder.finish()
+	recorder.discard_current()
+	recorder.current_path = saved_path
+	_obc_drop(trainer, saved)
+
+
 ## A connected controller's tile says what its buttons do, and fits a small window.
 func _controller_tile() -> void:
 	var trainer: TrainerService = root.get_node("Trainer")
@@ -580,7 +927,8 @@ func _controller_tile() -> void:
 	var size := Vector2i(593, 356)
 	var zwift := ZwiftController.new(backend, "9", "Zwift Ride", PackedStringArray(["fc82"]))
 	var open := BleDevice.new(backend, "8", "OpenBikeControl", PackedStringArray(["f680"]))
-	for sample in [[zwift, "Shift, + and −"], [open, "Shift, pause, laps and camera"]]:
+	var left := ZwiftController.new(backend, "7", "Zwift Click (left)", PackedStringArray(["fc82"]))
+	for sample in [[zwift, "Shift, + and −. Click v2"], [left, "Shift, + and −. Click v2"], [open, "Shift, pause, laps, camera, workout blocks"]]:
 		trainer.controller = sample[0]
 		for lang in ["en", "fr", "de", "es", "it", "pt", "nl"]:
 			TranslationServer.set_locale(lang)
@@ -595,6 +943,8 @@ func _controller_tile() -> void:
 				check(false, "devices with %s, %s: %s" % [sample[0].display_name, lang, problem])
 			var texts := screen.find_children("*", "Label", true, false).filter(func(l): return l.text.begins_with("Shift, "))
 			check(texts.size() == 1 and texts[0].text.begins_with(sample[1]), "%s's tile explains its buttons only" % sample[0].display_name)
+			var warned := screen.find_children("*", "Label", true, false).any(func(l): return l.text == TranslationServer.translate(ZwiftController.LEFT_HALF_TEXT))
+			check(warned == (sample[0] == left), "only a Click v2's left half warns about Zwift's lock")
 			viewport.free()
 	TranslationServer.set_locale("en")
 	trainer.controller = null

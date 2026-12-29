@@ -751,19 +751,23 @@ func _ride_message(pressed: int) -> PackedByteArray:
 
 
 func _actions(message: PackedByteArray) -> Array:
-	return ZwiftController.buttons(message).map(func(b): return ZwiftController.ACTIONS[b])
+	var backend := FakeBackend.new()
+	var device := ZwiftController.new(backend, "9", "Zwift", PackedStringArray(["fc82" if message[0] == 0x23 else "0001"]))
+	var out: Array = ZwiftController.buttons(message).map(device.action_of)
+	backend.free()
+	return out
 
 
 func test_zwift_ride_and_play_decoding(t) -> void:
 	t.check(_ride_message(0x2000) == _bytes([0x23, 0x08, 0xFF, 0xBF, 0xFF, 0xFF, 0x0F]), "the test's own message")
-	var ride := {0x1: "camera", 0x2: "harder", 0x4: "pause", 0x8: "easier", 0x10: "pause", 0x20: "easier", 0x40: "harder", 0x80: "lap",
+	var ride := {0x1: "camera", 0x2: "harder", 0x4: "skip", 0x8: "easier", 0x10: "pause", 0x20: "extend", 0x40: "erg", 0x80: "lap",
 		0x100: "harder", 0x200: "easier", 0x1000: "harder", 0x2000: "easier"}
 	for bit in ride:
 		t.check(_actions(_ride_message(bit)) == [ride[bit]], "Ride bit 0x%x is %s, got %s" % [bit, ride[bit], _actions(_ride_message(bit))])
 	for bit in [0x400, 0x800, 0x4000, 0x8000]:
 		t.check(_actions(_ride_message(bit)) == [], "Ride power-up and on/off bit 0x%x does nothing" % bit)
 	t.check(_actions(_ride_message(0) + _bytes([0x12, 0x02, 0x08, 0x00])) == [], "Ride idle, paddle message skipped")
-	var play := {2: ["harder", "harder"], 3: ["lap", "camera"], 4: ["pause", "pause"], 5: ["easier", "easier"], 6: ["harder", "easier"], 7: [null, null]}
+	var play := {2: ["erg", "harder"], 3: ["lap", "camera"], 4: ["pause", "pause"], 5: ["easier", "erg"], 6: ["harder", "easier"], 7: [null, null]}
 	for side in 2:  # field 1: 0 is the right side
 		for field in play:
 			var message := _bytes([0x07, 0x08, side])
@@ -772,8 +776,9 @@ func test_zwift_ride_and_play_decoding(t) -> void:
 			var want: Array = [play[field][side]] if play[field][side] else []
 			t.check(_actions(message) == want, "Play %s field %d is %s, got %s" % [["right", "left"][side], field, want, _actions(message)])
 		t.check(_actions(_bytes([0x07, 0x08, side, 0x40, 0x64])) == [], "a Play paddle does nothing")
-	var known := RideKeys.KEYS.map(func(k): return k.action)
-	t.check(ZwiftController.ACTIONS.values().all(func(a): return a in known), "every button action is a ride key's")
+	var known := RideKeys.KEYS.map(func(k): return k.action) + ["erg", "skip", "extend"]
+	for actions in [ZwiftController.ACTIONS, ZwiftController.RIDE_ACTIONS]:
+		t.check(actions.values().all(func(a): return a in known), "every button action is a ride key's or a HUD control's")
 
 
 func test_zwift_handshake_and_presses(t) -> void:
@@ -790,21 +795,52 @@ func test_zwift_handshake_and_presses(t) -> void:
 	backend.notified.emit("9", "0002", _bytes([0x37, 0x08, 0x01, 0x10, 0x01]))
 	backend.notified.emit("9", "0002", _bytes([0x37, 0x08, 0x01, 0x10, 0x00]))
 	t.check(actions == ["harder", "easier"], "held + counts once, got %s" % [actions])
-	backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E, 0x02, 0x03]))
-	t.check(backend.writes.back() == _bytes([0xFF, 0x04, 0x00]), "Click v2 answer gets the start command")
+	backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E]))
+	t.check(backend.writes.size() == 1, "a first Click gets no start command")
 	service.disconnect_kind("controller")
 	t.check(service.controller == null and backend.disconnects == ["9"], "controller disconnected")
 	service.free()
 
 
-## The actions a connected Ride or Click v2 reports for these messages, after its handshake answer.
-func _presses(t, answer: Array, messages: Array) -> Array:
+class FakeNative extends RefCounted:
+	var asked := []
+	func disconnect_device(id: String) -> void:
+		asked.append(id)
+	func poll() -> Array:
+		return asked.map(func(id): return ["disconnected", id, "", PackedByteArray()])
+
+
+## Linux would keep them connected after the app quits.
+func test_native_backend_lets_go_on_quit(t) -> void:
+	var backend := NativeBleBackend.new()
+	var native := FakeNative.new()
+	backend._native = native
+	for event in [["connected", "1", "fc82", PackedByteArray()], ["connected", "2", "1826", PackedByteArray()], ["disconnected", "2", "", PackedByteArray()]]:
+		backend.handle_event(event)
+	backend._exit_tree()
+	t.check(native.asked == ["1"] and backend._linked.is_empty(), "only the connected device is let go: %s" % [native.asked])
+	backend.free()
+
+
+## A Click v2 was seen to answer with a bare "RideOn"; BikeControl lists 02 03 after it.
+func test_click_v2_start_command(t) -> void:
+	for case in [["Zwift Click (left)", [], true], ["Zwift Click", [0x02, 0x03], true], ["Zwift Ride", [], false]]:
+		var service := _service(t, "controller")
+		service.backend.device_found.emit("9", case[0])
+		service.backend.connected.emit("9", PackedStringArray(["fc82"]))
+		service.backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E] + case[1]))
+		t.check((service.backend.writes.back() == _bytes([0xFF, 0x04, 0x00])) == case[2], "%s answering %s" % [case[0], case[1]])
+		service.free()
+
+
+## The actions a connected Ride or Click v2 of this name reports for these messages, after its handshake answer.
+func _presses(t, device_name: String, messages: Array) -> Array:
 	var service := _service(t, "controller")
 	var actions := []
 	service.control_pressed.connect(func(a): actions.append(a))
-	service.backend.device_found.emit("9", "Zwift")
+	service.backend.device_found.emit("9", device_name)
 	service.backend.connected.emit("9", PackedStringArray(["fc82"]))
-	service.backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E] + answer))
+	service.backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E]))
 	for message in messages:
 		service.backend.notified.emit("9", "0002", message)
 	service.free()
@@ -813,22 +849,75 @@ func _presses(t, answer: Array, messages: Array) -> Array:
 
 func test_controller_acts_once_per_press(t) -> void:
 	var a := _ride_message(0x10)
-	var got := _presses(t, [0x01, 0x03], [a, a, a])
+	var got := _presses(t, "Zwift Ride", [a, a, a])
 	t.check(got == ["pause"], "A held pauses once: %s" % [got])
-	got = _presses(t, [0x01, 0x03], [a, a, _ride_message(0), a])
+	got = _presses(t, "Zwift Ride", [a, a, _ride_message(0), a])
 	t.check(got == ["pause", "pause"], "a new press counts again: %s" % [got])
-	got = _presses(t, [0x01, 0x03], [_ride_message(0x2), _ride_message(0x1002)])
+	got = _presses(t, "Zwift Ride", [_ride_message(0x2), _ride_message(0x1002)])
 	t.check(got == ["harder", "harder"], "a shift while Up is held counts: %s" % [got])
-	got = _presses(t, [0x01, 0x03], [a, _bytes([0x19, 0x08, 0x50]), _bytes([0x15]), a])
+	got = _presses(t, "Zwift Ride", [a, _bytes([0x19, 0x08, 0x50]), _bytes([0x15]), a])
 	t.check(got == ["pause"], "battery and idle messages don't release a button: %s" % [got])
+
+
+func test_controller_releases(t) -> void:
+	var service := _service(t, "controller")
+	var events := []
+	service.control_pressed.connect(func(a): events.append("+" + a))
+	service.control_released.connect(func(a): events.append("-" + a))
+	_connect(service, "controller", "9", ["fc82"])
+	var controller: ZwiftController = service.controller
+	service.control_pressed.connect(func(a): t.check(controller.is_holding(a), "%s is held as it is reported" % a))
+	for bits in [0x10, 0x10, 0x90, 0x80]:
+		service.backend.notified.emit("9", "0002", _ride_message(bits))
+	t.check(events == ["+pause", "+lap", "-pause"] and not controller.is_holding("pause"), "one release per press: %s" % [events])
+	service.backend.disconnected.emit("9")
+	t.check(events.back() == "-lap" and events.size() == 4 and not controller.is_holding("lap"), "a drop releases what was held: %s" % [events])
+	service.free()
+
+
+## The HUD names only buttons the connected controller has.
+func test_controller_labels(t) -> void:
+	var service := _service(t, "controller")
+	_connect(service, "controller", "9", ["fc82"])
+	var ride := {"camera": "left", "harder": "up", "skip": "right", "easier": "down", "pause": "a", "extend": "b", "erg": "y", "lap": "z"}
+	t.check(service.controller.labels() == ride, "Ride: %s" % service.controller.labels())
+	service.backend.notified.emit("9", "0004", _bytes([0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E, 0x02, 0x03]))
+	t.check(service.controller.labels() == ride, "Ride after its answer: %s" % service.controller.labels())
+	service.backend.disconnected.emit("9")
+	t.check(service.controller.labels() == {}, "none once it dropped")
+	var play := [{"erg": "y", "lap": "z", "pause": "a", "easier": "b"}, {"harder": "up", "camera": "left", "pause": "right", "erg": "down"}]
+	for side in 2:
+		_connect(service, "controller", "1%d" % side, ["0001"])
+		t.check(service.controller.labels() == {}, "none before a Play tells its half")
+		service.backend.notified.emit("1%d" % side, "0002", _bytes([0x07, 0x08, side]))
+		t.check(service.controller.labels() == play[side], "Play %d: %s" % [side, service.controller.labels()])
+	_connect(service, "controller", "20", ["0001"])
+	service.backend.notified.emit("20", "0002", _bytes([0x37, 0x08, 0x00, 0x10, 0x01]))
+	t.check(service.controller.labels() == {}, "none on a Click")
+	service.free()
+
+
+## The right half alone shifts with + and B; the left half, unlocked with Zwift, has every button of both.
+func test_click_v2_halves(t) -> void:
+	var press := [_ride_message(0x1000), _ride_message(0), _ride_message(0x20)]
+	for case in [["Zwift Click (right)", ["harder", "easier"], {"pause": "a", "easier": "b", "erg": "y", "lap": "z"}, false],
+			["Zwift Click", ["harder", "easier"], {"pause": "a", "easier": "b", "erg": "y", "lap": "z"}, false],
+			["Zwift Click (left)", ["harder", "extend"], {"camera": "left", "harder": "up", "skip": "right", "easier": "down",
+				"pause": "a", "extend": "b", "erg": "y", "lap": "z"}, true]]:
+		var got := _presses(t, case[0], press)
+		t.check(got == case[1], "%s + and B: %s" % [case[0], got])
+		var backend := BleBackend.new()
+		var click := ZwiftController.new(backend, "9", case[0], PackedStringArray(["fc82"]))
+		t.check(click.labels() == case[2] and click.is_left_half() == case[3], "%s: %s" % [case[0], click.labels()])
+		backend.free()
 
 
 ## A Click v2 sends its − as the Ride's left shift up.
 func test_click_v2_minus_is_easier(t) -> void:
 	var both := [_ride_message(0x100), _ride_message(0), _ride_message(0x1000)]
-	var got := _presses(t, [0x02, 0x03], both)
+	var got := _presses(t, "Zwift Click (left)", both)
 	t.check(got == ["easier", "harder"], "Click v2 − and +: %s" % [got])
-	got = _presses(t, [0x01, 0x03], both)
+	got = _presses(t, "Zwift Ride", both)
 	t.check(got == ["harder", "harder"], "the Ride's two shift-ups: %s" % [got])
 
 
@@ -2306,21 +2395,149 @@ func test_obc_decoding(t) -> void:
 	for sample in [[[held], ["harder"]], [[[0x01, 0x01, 0x01, 0x30, 0x01, 0x14, 0x01]], ["harder"]],
 			[[held, [0x01, 0x30, 0x01]], ["harder"]], [[held, held, held, [0x01, 0x01, 0x00]], ["harder"]],
 			[[held, [0x01, 0x01, 0x00], held], ["harder", "harder"]],
-			[[[0x01, 0x40, 0x80], [0x01, 0x40, 0x90]], ["camera"]], [[held, [0x01, 0x35, 0x01]], ["harder", "lap"]],
+			[[[0x01, 0x40, 0x80], [0x01, 0x40, 0x90]], ["camera:126"]], [[held, [0x01, 0x35, 0x01]], ["harder", "lap"]],
 			[[held, [0x01, 0x35, 0x01, 0x02]], ["harder", "lap"]]]:
 		t.check(_obc_actions(sample[0]) == sample[1], "%s gives %s, got %s" % [sample[0], sample[1], _obc_actions(sample[0])])
-	var actions := {0x01: "harder", 0x02: "easier", 0x30: "harder", 0x31: "easier", 0x33: "pause", 0x34: "resume", 0x35: "lap", 0x40: "camera"}
+	var actions := {0x01: "harder", 0x02: "easier", 0x30: "harder", 0x31: "easier", 0x33: "pause", 0x34: "resume", 0x35: "lap", 0x40: "camera",
+		0x32: "skip_now", 0x36: "previous", 0x38: "erg", 0x39: "break", 0x3C: "cruise", 0x44: "hud", 0x45: "map",
+		0x24: "screenshot", 0x16: "menu", 0x10: "harder", 0x11: "easier"}
 	for id in actions:
 		t.check(_obc_actions([[0x01, id, 0x01]]) == [actions[id]], "0x%02x is %s" % [id, actions[id]])
-	for nothing in [[], [0x00, 0x00], [0x04, 0x01, 0x01], [0x01], [0x01, 0x01], [0x01, 0x32, 0x01], [0x01, 0x1B, 0x94]]:
+	for nothing in [[], [0x00, 0x00], [0x04, 0x01, 0x01], [0x01], [0x01, 0x01], [0x01, 0x1B, 0x94],
+			[0x01, 0x03, 0x01], [0x01, 0x3C, 0x05]]:
 		t.check(_obc_actions([nothing]) == [], "%s does nothing" % [nothing])
 
 
+## Values: a gear, a view and a power go with the action; looking follows its button.
+func test_obc_values(t) -> void:
+	for sample in [[[[0x01, 0x03, 0x0D], [0x01, 0x03, 0x0E], [0x01, 0x03, 0x0E], [0x01, 0x03, 0x00]], ["gear:12", "gear:13"]],
+			[[[0x01, 0x01, 0x01, 0x03, 0x0D]], ["gear:12"]], [[[0x01, 0x3C, 0x32]], ["cruise:250"]],
+			[[[0x01, 0x40, 0x03]], ["camera:1"]], [[[0x01, 0x32, 0x01, 0x32, 0x00]], ["skip_now"]],
+			[[[0x01, 0x32, 0x01], [0x01, 0x32, 0x00]], ["skip_now"]]]:
+		t.check(_obc_actions(sample[0]) == sample[1], "%s gives %s, got %s" % [sample[0], sample[1], _obc_actions(sample[0])])
+	var buttons := ObcButtons.new()
+	for step in [[0x1C, 0xBF, 0.5], [0x1C, 0xFF, 0.5], [0x1C, 0x01, 0.5], [0x12, 0x01, 0.5], [0x1C, 0x80, -1.0], [0x12, 0x00, 0.0],
+			[0x1C, 0x02, -1.0], [0x1C, 0x00, 0.0], [0x13, 0x01, 1.0], [0x13, 0x00, 0.0]]:
+		t.check(buttons.read(_bytes([0x01, step[0], step[1]]), false) == "" and is_equal_approx(buttons.look, step[2]),
+			"0x%02x %d looks %s, got %s" % [step[0], step[1], step[2], buttons.look])
+
+
+func test_obc_menu(t) -> void:
+	var buttons := ObcButtons.new()
+	t.check(buttons.read(_bytes([0x01, 0x01, 0x01, 0x14, 0x01]), false) == "harder" and buttons.menu == "ui_accept", "one press, a ride action and a menu one")
+	buttons.read(_bytes([0x01, 0x14, 0x01]), false)
+	t.check(buttons.menu == "", "still held: no second press")
+	for id in ObcButtons.MENU:
+		buttons = ObcButtons.new()
+		buttons.read(_bytes([0x01, id, 0x01]), false)
+		t.check(buttons.menu == ObcButtons.MENU[id], "0x%02x is %s" % [id, ObcButtons.MENU[id]])
+	buttons = ObcButtons.new()
+	buttons.read(_bytes([0x01, 0x14, 0x01, 0x12, 0x01]), true)
+	buttons.read(_bytes([0x01, 0x14, 0x01, 0x12, 0x01]), false)
+	t.check(buttons.menu == "" and buttons.look == 0.0, "held at connection does nothing, even repeated")
+
+
+## The app information names exactly the ids that do something.
+func test_obc_used_ids(t) -> void:
+	var used := []
+	for id in range(1, 256):
+		var buttons := ObcButtons.new()
+		var acts := buttons.read(_bytes([0x01, id, 0x32]), false) != "" or buttons.menu != "" or buttons.look != 0.0
+		if acts:
+			used.append(id)
+	var told := ObcButtons.used_ids()
+	told.sort()
+	t.check(told == used and told.size() == 26, "%s are told, %s act" % [told, used])
+	for id in [0x04, 0x05, 0x18, 0x19, 0x1A, 0x1B, 0x20, 0x21, 0x37, 0x3A, 0x3B, 0x46, 0x50, 0x51, 0x52]:
+		t.check(not id in told, "0x%02x has nothing to act on" % id)
+
+
+## A press goes to the ride or to the menus, never both; looking stops with the ride and with the controller.
+func test_obc_riding(t) -> void:
+	var obc := _obc(t, ["f680"])
+	var service: TrainerService = obc[0]
+	var menus := []
+	var looks := []
+	service.menu_pressed.connect(func(what): menus.append(what))
+	service.look_changed.connect(func(amount): looks.append(amount))
+	obc[1][0] = 2.0
+	var press := func(id: int):
+		for state in [1, 0]:
+			service.backend.notified.emit("7", "f681", _bytes([0x01, id, state]))
+	press.call(0x14)
+	press.call(0x13)
+	t.check(menus == ["ui_accept", "ui_right"] and not 1.0 in looks, "outside a ride, menus only: %s %s" % [menus, looks])
+	service.riding = true
+	menus.clear()
+	looks.clear()
+	press.call(0x14)
+	press.call(0x13)
+	t.check(menus == [] and looks == [1.0, 0.0], "in a ride, the view only: %s %s" % [menus, looks])
+	service.backend.notified.emit("7", "f681", _bytes([0x01, 0x1C, 0xFE]))
+	service.riding = false
+	t.check(looks.back() == 0.0, "leaving the ride looks ahead")
+	service.riding = true
+	service.backend.notified.emit("7", "f681", _bytes([0x01, 0x1C, 0x02]))
+	service.backend.disconnected.emit("7")
+	t.check(looks.slice(-2) == [-1.0, 0.0], "so does a lost controller: %s" % [looks])
+	service.free()
+
+
+func _vibrations(backend: FakeBackend) -> Array:
+	return range(backend.writes.size()).filter(func(i): return backend.written_to[i] == "f682").map(func(i): return Array(backend.writes[i]))
+
+
+func test_obc_vibration(t) -> void:
+	var obc := _obc(t, ["f680"])
+	var service: TrainerService = obc[0]
+	var now: Array = obc[1]
+	var backend: FakeBackend = service.backend
+	var texts := []
+	service.message.connect(func(text, _kind): texts.append(text))
+	service.gear = 23
+	service.shift(1)
+	t.check(_vibrations(backend).is_empty(), "a normal shift doesn't vibrate")
+	now[0] = 100.0
+	service.shift(1)
+	service.gear = 1
+	service.shift(-1)
+	t.check(_vibrations(backend) == [[3, 6, 0, 0], [3, 6, 0, 0]], "the last gear does, both ways: %s" % [_vibrations(backend)])
+	now[0] = 110.0
+	backend.failed.emit("7", "Bluetooth: late")
+	t.check(texts == ["Bluetooth: late"] and service.controller.can_vibrate, "a later failure is shown")
+	service.vibrate(ObcButtons.SUCCESS)
+	now[0] = 111.0
+	backend.failed.emit("7", "Bluetooth: Characteristic f682 not found.")
+	service.vibrate(ObcButtons.SUCCESS)
+	t.check(texts.size() == 1 and _vibrations(backend).size() == 3, "a refusal is not told and ends them")
+	now[0] = 200.0
+	backend.disconnected.emit("7")
+	backend.connected.emit("7", PackedStringArray(["f680"]))
+	t.check(service.controller.can_vibrate, "connected again, it is asked again")
+	service.vibrate(ObcButtons.SUCCESS)
+	now[0] = 205.0
+	backend.disconnected.emit("7")
+	backend.connected.emit("7", PackedStringArray(["f680"]))
+	service.vibrate(ObcButtons.SUCCESS)
+	t.check(_vibrations(backend).size() == 4 and not service.controller.can_vibrate, "one that dropped after it is not")
+	now[0] = 210.0
+	backend.notified.emit("7", "f681", _bytes([0x01, 0x35, 0x01]))
+	t.check(obc[2] == ["lap"], "and its buttons work")
+	service.free()
+	for services in [["fc82"], ["1826", "f680"]]:
+		service = _obc(t, services, "any")[0]
+		service.vibrate(ObcButtons.SUCCESS)
+		t.check(_vibrations(service.backend).is_empty(), "%s never vibrates" % [services])
+		service.free()
+
+
 func test_obc_app_info(t) -> void:
-	var want := "040108726f756c6962727205302e332e30080102303133343540".hex_decode()
-	t.check(want.size() == 26 and ObcButtons.app_info("0.3.0") == want, "26 bytes, got %s" % ObcButtons.app_info("0.3.0").hex_encode())
+	var info := ObcButtons.app_info("0.3.0")
+	var want := "040108726f756c6962727205302e332e301a".hex_decode()
+	want.append_array(PackedByteArray(ObcButtons.used_ids()))
+	t.check(want.size() == 44 and info == want, "44 bytes, got %s" % info.hex_encode())
 	var long := ObcButtons.app_info("x".repeat(40))
-	t.check(long[11] == 32 and long.slice(12, 44).get_string_from_utf8() == "x".repeat(32) and long[44] == 8, "a long version is cut to 32 bytes")
+	t.check(long[11] == 32 and long.slice(12, 44).get_string_from_utf8() == "x".repeat(32) and long[44] == 26, "a long version is cut to 32 bytes")
 
 
 ## A service with an OpenBikeControl device connected at 0 s: [service, clock, actions].

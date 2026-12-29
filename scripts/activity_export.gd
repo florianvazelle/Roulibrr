@@ -44,6 +44,26 @@ static func deliver_bytes(bytes: PackedByteArray, name: String, mime_type: Strin
 	dialog.popup_centered_ratio(0.6)
 
 
+## Writes a picture into a folder without asking where, for a rider who is pedalling: {ok, message}.
+static func save_picture(bytes: PackedByteArray, dir: String, name: String) -> Dictionary:
+	var path := dir.path_join(name)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null or not file.store_buffer(bytes):
+		return {"ok": false, "message": TranslationServer.translate("Could not save %s: %s") % [path,
+			error_string(FileAccess.get_open_error() if file == null else file.get_error())]}
+	return {"ok": true, "message": TranslationServer.translate("Saved to %s") % path}
+
+
+## The rider's pictures folder. Linux without the xdg-user-dir command gives none: then ~/Pictures or ~/Images, or home.
+static func pictures_dir(system := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES), home := OS.get_environment("HOME")) -> String:
+	if system.is_absolute_path():
+		return system
+	for name in ["Pictures", "Images"]:
+		if DirAccess.dir_exists_absolute(home.path_join(name)):
+			return home.path_join(name)
+	return home
+
+
 static func mime(format: String) -> String:
 	return "application/gpx+xml" if format == "gpx" else "application/vnd.ant.fit"
 

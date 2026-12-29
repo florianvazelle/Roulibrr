@@ -6,8 +6,15 @@ extends Node
 signal devices_changed
 signal found_changed
 signal message(text: String, kind: String)  # a Notify kind: ok, warn or error
-## A newly pressed button of a ride controller or smart bike: harder, easier, pause, resume, lap or camera.
+## A newly pressed button of a ride controller or smart bike: harder, easier, pause, resume, lap, camera, erg, skip,
+## extend or one of ObcButtons.ACTIONS, some with a value ("gear:12").
 signal control_pressed(action: String)
+## A Zwift controller's button let go (BleDevice.released).
+signal control_released(action: String)
+## An OpenBikeControl button for the menus (ObcButtons.MENU), only while not riding.
+signal menu_pressed(what: String)
+## The rider looks to the side during a ride: -1 (left) to 1 (right).
+signal look_changed(amount: float)
 
 enum Mode { ERG, SIMULATION }
 
@@ -43,6 +50,8 @@ const RECONNECT_DELAYS := [2, 4, 8, 16, 30]
 ## A trainer that drops this soon after connecting comes back without its buttons: one that leaves their setup
 ## unanswered is dropped by the backend (after up to 30 s on Android), and would be each time.
 const BUTTON_TRIAL_SECONDS := 40.0
+## A failure this soon after a vibration is its answer: the longest a write waits for one, and a second.
+const VIBRATION_REPLY_SECONDS := 6.0
 const KIND_NAMES := {"trainer": "trainer or power meter", "power": "trainer or power meter", "hr": "heart rate strap",
 	"cadence": "speed or cadence sensor", "controller": "ride controller"}
 ## A search stops by itself after this long.
@@ -86,12 +95,20 @@ var wind := 0.0
 ## Gears drive the trainer whenever it takes commands and ERG is off; on by default, the Devices switch turns it off.
 var virtual_shifting := true
 var gear := start_gear()
+## A ride screen is open with no dialog over it (it sets this): buttons act on the ride, else on the menus.
+var riding := false:
+	set(value):
+		riding = value
+		if not value:
+			look_changed.emit(0.0)
 var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
 var _scan_kind := "trainer"
 var _search_until := INF
 var _seen := 0  # devices found in this scan, the order's tie-break
 var _devices := {}  # id -> BleDevice
 var _reconnect := {}  # id -> {kind, name, attempt, next_at} for devices that dropped
+var _vibrated_at := -INF
+var _no_vibration := {}  # ids of controllers that dropped after a vibration
 var _pedal_since := -1.0
 var _pedalling_since := -1.0  # -1 while coasting
 var _shifted := false  # a shift not sent yet
@@ -273,7 +290,10 @@ func gears_off_reason() -> String:
 
 
 func shift(direction: int) -> void:
+	var before := gear
 	gear = clampi(gear + direction, 1, GEARS)
+	if direction and gear == before:
+		vibrate(ObcButtons.WARNING)
 	_shifted = true
 	_apply_mode(false)
 
@@ -281,6 +301,14 @@ func shift(direction: int) -> void:
 ## Ratio of virtual gear g (1..24): 0.75 to 5.49 in even percentage steps.
 static func gear_ratio(g: int) -> float:
 	return 0.75 * pow(5.49 / 0.75, (g - 1) / float(GEARS - 1))
+
+
+## Asks an OpenBikeControl controller to vibrate, with the pattern's own length and strength.
+func vibrate(pattern: int) -> void:
+	if controller == null or not controller.can_vibrate or controller.state != "connected":
+		return
+	_vibrated_at = clock.call()
+	backend.write(controller.id, ObcButtons.SERVICE, ObcButtons.VIBRATION, PackedByteArray([0x03, pattern, 0, 0]))
 
 
 func real_ratio() -> float:
@@ -545,6 +573,12 @@ func _on_connected(id: String, services: PackedStringArray) -> void:
 		device = BleDevice.new(backend, id, device_name, services)
 	device.connected_at = clock.call()
 	device.pressed.connect(control_pressed.emit)
+	device.released.connect(control_released.emit)
+	device.menu_pressed.connect(func(what): if not riding: menu_pressed.emit(what))
+	device.look_changed.connect(func(amount): if riding or not amount: look_changed.emit(amount))
+	if kind == "controller":
+		_vibrated_at = -INF
+		device.can_vibrate = device.can_vibrate and not _no_vibration.has(id)
 	device.failed.connect(func(text): message.emit(text, "error"))
 	device.message.connect(func(text): message.emit(text, "ok"))  # only good news: ERG is back
 	device.calibration_changed.connect(func(_text): if not device.calibrating: _apply_mode(true))  # resume the mode
@@ -571,6 +605,9 @@ func _on_failed(id: String, text: String) -> void:
 	if found.has(id) and found[id].connecting:
 		found[id].connecting = false
 		found_changed.emit()
+	if controller != null and controller.id == id and clock.call() - _vibrated_at < VIBRATION_REPLY_SECONDS:
+		controller.can_vibrate = false
+		return  # it can't vibrate: nothing the rider needs to know
 	if not _reconnect.has(id):  # retries fail quietly
 		message.emit(text, "error")
 
@@ -580,6 +617,8 @@ func _on_disconnected(id: String) -> void:
 	if device == null or device.state == "disconnected":
 		return
 	device.on_disconnected()
+	if device == controller and clock.call() - _vibrated_at < BUTTON_TRIAL_SECONDS:
+		_no_vibration[id] = true
 	var kind: String = SLOTS.keys().filter(func(k): return get(SLOTS[k]) == device)[0]
 	_reconnect[id] = {"kind": kind, "name": device.display_name, "attempt": 0, "next_at": clock.call() + RECONNECT_DELAYS[0],
 		"skip_buttons": kind == "trainer" and clock.call() - device.connected_at < BUTTON_TRIAL_SECONDS}

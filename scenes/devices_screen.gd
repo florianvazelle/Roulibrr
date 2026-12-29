@@ -201,6 +201,8 @@ func _device_tile(parent: Control, kind: String, title: String, device, bluetoot
 	if connected and (kind in ["trainer", "power", "controller"] or (kind == "cadence" and device.speed_only)):
 		var beside_trainer: bool = kind == "power" and Trainer.trainer and Trainer.trainer.state == "connected"
 		UI.label(tile, "Used instead of the trainer's power" if beside_trainer else capability(device), "MutedLabel").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if connected and device is ZwiftController and device.is_left_half():
+		UI.status(tile, tr(ZwiftController.LEFT_HALF_TEXT), "warn").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if held:
 		UI.status(tile, tr(BleDevice.HELD_TEXT), "warn").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not device and bluetooth:
@@ -407,5 +409,5 @@ static func capability(device) -> String:
 		return "Simulated: the Up/Down keys or − + set your cadence"
 	return {"controllable trainer": "ERG and simulation supported", "power only": "Power only: you shift, the app reads your power",
 		"speed only": "Speed only: ride speed comes from your power", "heart rate": "Heart rate",
-		"OpenBikeControl controller": "Shift, pause, laps and camera, on the buttons you set up on the controller or in its app.",
-		"ride controller": "Shift, + and −. On Click v2, Play and Ride, also: A or right arrow to pause, Z for a lap, left arrow for the camera."}.get(device.kind_label(), device.kind_label())
+		"OpenBikeControl controller": "Shift, pause, laps, camera, workout blocks, ERG and menus, on the buttons you set up on the controller or in its app.",
+		"ride controller": "Shift, + and −. Click v2, Play and Ride also pause, start laps, change the camera, switch ERG and finish the ride: the ride screen shows which button does what."}.get(device.kind_label(), device.kind_label())

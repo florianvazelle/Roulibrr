@@ -482,6 +482,32 @@ static func footer(page: Control, back: Callable, main_text := "", main := Calla
 	return bar
 
 
+## A Zwift controller button ("a", "left"...) as a small light cap, "Hold" before it when a press isn't enough.
+## Unlike keycap(), it shows on touch screens too: the controller is there.
+static func controller_cap(parent: Control, button_name: String, hold := false) -> Control:
+	var cap := PanelContainer.new()
+	var style := box(C.text, NONE, 6, 1)
+	style.content_margin_left = 5
+	style.content_margin_right = 5
+	cap.add_theme_stylebox_override("panel", style)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(cap)
+	var line := row(cap, 3)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if hold:
+		label(line, TranslationServer.translate("Hold"), "MutedLabel")  # on a button, caps() turned auto-translation off
+	var arrow: String = {"up": "chevron-up", "down": "chevron-down", "left": "chevron", "right": "chevron"}.get(button_name, "")
+	if arrow:
+		icon(line, arrow, C.bg, 14).flip_h = button_name == "left"
+	else:
+		label(line, button_name.to_upper(), "MutedLabel")
+	for text in line.find_children("*", "Label", false, false):
+		text.add_theme_color_override("font_color", C.bg)
+		text.add_theme_font_size_override("font_size", 12)
+	return cap
+
+
 ## A key such as "Esc", "PageUp" or "?": its Kenney prompt from assets/ui/keys (CC0), else a small light text cap.
 static func keycap(parent: Control, key: String) -> Control:
 	var path := "res://assets/ui/keys/%s.png" % {"?": "question"}.get(key, key.to_lower())
