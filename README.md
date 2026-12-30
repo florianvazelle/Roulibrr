@@ -137,8 +137,8 @@ On Android, the Obtainium badge above adds Roulibrr to
 On Linux, pick one:
 
 ```sh
-# Snap: from the release's .snap file. Bluetooth access must be connected once.
-sudo snap install --dangerous roulibrr_*_amd64.snap
+# Snap: Bluetooth access must be connected once.
+sudo snap install roulibrr
 sudo snap connect roulibrr:bluez
 
 # AppImage: one file, nothing to install
