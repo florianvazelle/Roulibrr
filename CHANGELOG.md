@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.2] - 2026-12-30
+
+### Changed
+- With virtual shifting, the real gear is measured from the trainer's speed and
+  cadence once you pedal steadily, and the cog setting is corrected if it is
+  wrong. You can still change it on the Devices screen.
+
+### Fixed
+- Virtual gears felt weak: a shift now changes the resistance at once.
+- Devices that dropped did not always reconnect. The app now listens for them
+  and connects as soon as they are back, including a phone used as a controller
+  that returns under a new Bluetooth address.
+- The Zwift Click v2 switched itself off after about a minute.
+- On Linux, a device that reconnected could report everything twice.
+
 ## [0.4.1] - 2026-12-30
 
 ### Added
@@ -138,6 +153,7 @@
 
 - First release.
 
+[0.4.2]: https://github.com/florianvazelle/Roulibrr/compare/0.4.1...0.4.2
 [0.4.1]: https://github.com/florianvazelle/Roulibrr/compare/0.4.0...0.4.1
 [0.4.0]: https://github.com/florianvazelle/Roulibrr/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/florianvazelle/Roulibrr/compare/0.2.1...0.3.0

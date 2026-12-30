@@ -1,0 +1,4 @@
+- Corrigé : les vitesses virtuelles manquaient d'effet, un changement se sent tout de suite
+- Le rapport réel est mesuré pendant que vous pédalez, et corrigé si le réglage est faux
+- Corrigé : des appareils ne se reconnectaient pas après une coupure
+- Corrigé : le Zwift Click v2 s'éteignait au bout d'une minute

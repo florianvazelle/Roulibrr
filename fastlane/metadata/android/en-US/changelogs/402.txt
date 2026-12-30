@@ -1,0 +1,4 @@
+- Fixed weak virtual gears: a shift is felt at once
+- The real gear is measured while you pedal, and corrected if the setting is wrong
+- Fixed devices that didn't reconnect after dropping
+- Fixed the Zwift Click v2 switching itself off after a minute
