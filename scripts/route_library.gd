@@ -4,6 +4,7 @@ class_name RouteLibrary
 const BUNDLED_DIR := "res://data/routes"
 const OUTLINE_POINTS := 40
 const TABS := ["Favourites", "My routes", "Library"]
+const SORTS := ["default", "shortest first", "longest first", "most climbing"]
 const CREDIT := "Bundled routes © OpenStreetMap contributors (ODbL), routed with BRouter, elevation from SRTM."
 
 static var import_dir := "user://routes"
@@ -44,6 +45,26 @@ static func in_tab(routes: Array, tab: String) -> Array:
 	if tab == "Favourites":
 		return starred
 	return (starred + routes.filter(func(e): return not e.favorite)).filter(func(e): return e.bundled == (tab == "Library"))
+
+
+## filters: search, min_distance and max_distance in metres, min_ascent and max_ascent (each optional). The search
+## ignores case, accents and punctuation.
+static func filter(routes: Array, filters: Dictionary) -> Array:
+	var search := PlaceSearch.plain(filters.get("search", "")).strip_edges()
+	return routes.filter(func(e):
+		return (search == "" or PlaceSearch.plain(e.name).contains(search)) \
+			and e.distance >= filters.get("min_distance", 0.0) and e.distance <= filters.get("max_distance", INF) \
+			and e.ascent >= filters.get("min_ascent", 0.0) and e.ascent <= filters.get("max_ascent", INF))
+
+
+## by is one of SORTS; default keeps the order of in_tab().
+static func sort(routes: Array, by: String) -> Array:
+	var sorted := routes.duplicate()
+	match by:
+		"shortest first": sorted.sort_custom(func(a, b): return a.distance < b.distance)
+		"longest first": sorted.sort_custom(func(a, b): return a.distance > b.distance)
+		"most climbing": sorted.sort_custom(func(a, b): return a.ascent > b.ascent)
+	return sorted
 
 
 static func set_favorite(id: String, favorite: bool) -> void:

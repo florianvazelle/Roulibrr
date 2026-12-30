@@ -888,6 +888,47 @@ static func tab_counts(tabs: Control, names: Array, counts: Array) -> void:
 			caps(tabs.get_child(i), text)
 
 
+## A library screen's search field; on_change runs at each letter typed.
+static func search_field(parent: Control, placeholder: String, on_change: Callable) -> LineEdit:
+	var field := LineEdit.new()
+	field.placeholder_text = placeholder
+	field.right_icon = load("res://assets/ui/icons/search.svg")
+	field.custom_minimum_size.y = MIN_TOUCH
+	field.text_changed.connect(func(_t): on_change.call())
+	parent.add_child(field)
+	return field
+
+
+## The row a library screen's filters stand in: it wraps on narrow windows instead of widening the page.
+static func filter_row(parent: Control) -> HFlowContainer:
+	var node := HFlowContainer.new()
+	node.add_theme_constant_override("h_separation", 8)
+	node.add_theme_constant_override("v_separation", 8)
+	parent.add_child(node)
+	return node
+
+
+static func filter_menu(parent: Control, items: Array, on_change: Callable) -> OptionButton:
+	var node := OptionButton.new()
+	for item in items:
+		node.add_item(item)
+	node.focus_mode = Control.FOCUS_NONE
+	node.item_selected.connect(func(_i): on_change.call())
+	parent.add_child(node)
+	_menu_focus(node)  # the filters are reachable with the keyboard too
+	return node
+
+
+## How many results there are, beside Reset filters. Returns the label.
+static func filter_count(parent: Control, on_reset: Callable) -> Label:
+	var status := row(parent, 8)
+	var count := label(status, "", "MutedLabel")
+	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button(status, "Reset filters", on_reset)
+	return count
+
+
 ## A row of a library list: a whole-row button with a name, a detail line and a favourite star. Returns its line; put
 ## anything more before the star, its last child. id finds the row again after a rebuild, see kept_row().
 static func library_row(parent: Control, id: String, text: String, detail: String, selected: bool, favorite: bool,

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.1] - 2026-12-30
+
+### Added
+- 10 more real routes, 14 in all: Box Hill, Burgundy Grands Crus, Col du
+  Tourmalet, Kinderdijk, the Flemish climbs (Kwaremont, Paterberg and
+  Koppenberg), Moselle, Passo dello Stelvio, Sa Calobra, Sella Ronda and Sintra.
+- Search routes by name, filter them by distance and climbing, and sort them.
+- A preview of the selected route: its map, and its elevation profile with
+  altitudes, distances and climb categories. Where a map pack covers the
+  route, the map shows the relief, main roads and towns.
+- Favourite routes: star a route to keep it first. Each rider has their own.
+
+### Changed
+- Routes has tabs, like Workouts: Favourites, My routes (the ones you imported
+  or drew, and your map packs) and Library.
+- Pressing the selected route again no longer starts the ride: press Ride.
+- Edit and Delete are in the route's preview, and map credits are in Credits.
+
+### Fixed
+- In small windows, a summit or sprint card could push the bottom of the ride
+  screen out of view.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
@@ -116,6 +138,8 @@
 
 - First release.
 
+[0.4.1]: https://github.com/florianvazelle/Roulibrr/compare/0.4.0...0.4.1
+[0.4.0]: https://github.com/florianvazelle/Roulibrr/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/florianvazelle/Roulibrr/compare/0.2.1...0.3.0
 [0.2.1]: https://github.com/florianvazelle/Roulibrr/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/florianvazelle/Roulibrr/compare/0.1.2...0.2.0

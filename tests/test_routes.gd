@@ -169,6 +169,21 @@ func test_route_favourites_and_tabs(t) -> void:
 	RouteLibrary.favorites_path = saved
 
 
+func test_route_filters_and_sort(t) -> void:
+	var routes := [{"name": "Mont Ventoux from Bédoin", "distance": 21400.0, "ascent": 1600.0}, {"name": "Kinderdijk loop", "distance": 24200.0, "ascent": 56.0},
+		{"name": "Lac d'Annecy loop", "distance": 42500.0, "ascent": 543.0}]
+	var names := func(list: Array) -> Array: return list.map(func(e): return e.name.get_slice(" ", 0))
+	t.check(RouteLibrary.filter(routes, {}) == routes, "no filter keeps them all")
+	t.check(names.call(RouteLibrary.filter(routes, {"search": " BEDOIN"})) == ["Mont"], "search without accents nor case")
+	t.check(names.call(RouteLibrary.filter(routes, {"search": "d annecy"})) == ["Lac"], "nor apostrophes")
+	t.check(RouteLibrary.filter(routes, {"search": "tourmalet"}).is_empty(), "nothing matches")
+	t.check(names.call(RouteLibrary.filter(routes, {"min_distance": 20000.0, "max_distance": 40000.0, "min_ascent": 1000})) == ["Mont"], "distance and climbing together")
+	t.check(names.call(RouteLibrary.sort(routes, "longest first")) == ["Lac", "Kinderdijk", "Mont"], "longest first")
+	t.check(names.call(RouteLibrary.sort(routes, "shortest first")) == ["Mont", "Kinderdijk", "Lac"], "shortest first")
+	t.check(names.call(RouteLibrary.sort(routes, "most climbing")) == ["Mont", "Lac", "Kinderdijk"], "most climbing")
+	t.check(RouteLibrary.sort(routes, "default") == routes, "default keeps the order")
+
+
 func test_elevation_scale(t) -> void:
 	var steps := [10.0, 20.0, 50.0, 100.0]
 	t.check([50.0, 200.0, 201.0, 900.0].map(func(span): return ElevationProfile.scale_step(span, steps, 4.0)) == [20.0, 50.0, 100.0, 200.0], "round steps, few marks")

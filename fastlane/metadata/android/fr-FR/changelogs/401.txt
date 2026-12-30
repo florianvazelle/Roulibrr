@@ -1,0 +1,3 @@
+- 10 nouveaux parcours réels, dont le Stelvio, le Tourmalet, la Sella Ronda et Sa Calobra
+- Parcours : recherche, filtres, onglets, favoris et aperçu avec la carte et le profil d'altitude
+- Corrigé : les cartes de sommet et de sprint débordaient sur les petits écrans

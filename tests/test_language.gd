@@ -60,7 +60,8 @@ static func ui_strings() -> Array:
 						found[m.get_string(1).c_unescape()] = file
 	var lists := [HudFormat.ZONES.map(func(z): return z[1]), HudFormat.WEEKDAYS, HudFormat.MONTHS,
 		_const_strings("res://scenes/ride_report.gd", "ZONE_NAMES"), RiderProfile.LABELS.values(),
-		WorkoutLibrary.EFFORTS, WorkoutLibrary.SORTS, WorkoutLibrary.TABS, RouteLibrary.TABS, WorkoutLibrary.RACES, ["Any race", "Imported"],
+		WorkoutLibrary.EFFORTS, WorkoutLibrary.SORTS, WorkoutLibrary.TABS, RouteLibrary.TABS, RouteLibrary.SORTS, WorkoutLibrary.RACES, ["Any race", "Imported"],
+		_const_strings("res://scenes/routes_screen.gd", "CLIMBING"),
 		_const_strings("res://scenes/workouts_screen.gd", "LENGTHS"),
 		_const_strings("res://scenes/workouts_screen.gd", "MAX_TSS"),
 		["Music", "Ambient", "Cues", "controllable trainer", "power only", "heart rate", "ride controller",

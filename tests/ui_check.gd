@@ -468,6 +468,21 @@ func _routes_library() -> void:
 	check(RouteLibrary.selected == null and not root.has_node("Cover") and screen.is_inside_tree(), "pressing it twice starts no ride")
 	check(button.call(screen._details, "DELETE") == null, "a bundled route can't be deleted")
 
+	var listed := func() -> Array: return _library_rows(screen).map(func(r): return r.get_meta("library_id"))
+	screen._search.text = "bedoin"
+	screen._search.text_changed.emit("bedoin")
+	check(listed.call() == ["mont-ventoux"] and screen._count.text == "1 route", "search: %s" % [listed.call()])
+	check(tabs.call(screen)[2] == "Library 14" and screen._entry.id == "alpe-dhuez", "the counts and the preview stay")
+	button.call(screen, "RESET FILTERS").pressed.emit()
+	screen._climbing.select(3)
+	screen._climbing.item_selected.emit(3)
+	screen._distance.select(3)
+	screen._distance.item_selected.emit(3)
+	check(listed.call().size() == 2 and "sella-ronda" in listed.call(), "over 40 km and 1000 m: %s" % [listed.call()])
+	screen._climbing.select(1)
+	screen._climbing.item_selected.emit(1)
+	check("No route matches these filters." in texts.call(screen._list), "nothing matches: said")
+
 	check(not texts.call(screen).any(func(l): return "OpenStreetMap" in l), "no map credits on this screen")
 	var credits: Control = await _open_screen("credits")
 	check(texts.call(credits).any(func(l): return "Bundled routes © OpenStreetMap" in l), "they are on the credits screen")
@@ -476,7 +491,7 @@ func _routes_library() -> void:
 	check("Routes you import or draw are kept here." in texts.call(screen._list), "an empty My routes says how to fill it")
 	screen._pick_tab("Library")
 	screen._on_file("bad.gpx", "<gpx/>")
-	check(screen._tab == "Library", "a refused file changes nothing")
+	check(screen._tab == "Library" and screen._distance.selected == 3, "a refused file changes nothing")
 	var gpx := '<gpx><trk><name>Flat one</name><trkseg><trkpt lat="45.5" lon="6.2"/><trkpt lat="45.5" lon="6.3"/></trkseg></trk></gpx>'
 	screen._on_file("flat.gpx", gpx)
 	await process_frame
@@ -484,6 +499,7 @@ func _routes_library() -> void:
 	shown = texts.call(screen._details)
 	check(screen._tab == "My routes" and "Flat one" in shown, "an import opens in My routes: %s" % [shown])
 	check("No elevation data: ridden flat" in shown, "ridden flat is said")
+	check(listed.call() == [mine] and screen._distance.selected == 0, "the filters let go of the new route")
 	RouteLibrary.set_favorite(mine, true)
 	screen._pick_tab("Library")
 	screen._on_pack("tiny.ridepack", ProjectSettings.globalize_path("res://tests/fixtures/tiny.ridepack"))

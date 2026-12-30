@@ -3,6 +3,9 @@ extends Control
 ## Bundled, imported and drawn routes beside a preview of the selected one, GPX import, the route editor, map packs
 ## (real terrain), and the start of a free ride. Laid out like the workouts screen.
 
+const CLIMBING := [["Any climbing", 0, INF], ["Up to 300 m climbing", 0, 300], ["300-1000 m climbing", 300, 1000],
+	["Over 1000 m climbing", 1000, INF]]
+
 ## The route to select when the screen opens, set by the route editor; "" for the first.
 static var open_id := ""
 ## The map pack's big roads and towns for the preview's map: 0.6 s to load, so kept until a ride or a pack change.
@@ -10,6 +13,12 @@ static var _roads: RouteDraft
 
 var _tab := "Library"
 var _tabs: Control  # their text carries each tab's count
+var _search: LineEdit
+var _distances := []  # [text, from, to] in metres: round numbers in the rider's unit
+var _distance: OptionButton
+var _climbing: OptionButton
+var _sort: OptionButton
+var _count: Label
 var _list: VBoxContainer
 var _details: VBoxContainer
 var _page_scroll: ScrollContainer  # small windows: one scroll for the list and the preview under it
@@ -39,6 +48,7 @@ func _ready() -> void:
 	_details = split.details
 	_page_scroll = split.page_scroll
 	_tabs = UI.library_tabs(band, split.left, compact, RouteLibrary.TABS, _tab, _pick_tab)
+	_build_filters(split.left)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
@@ -52,16 +62,49 @@ func _ready() -> void:
 	_open_id(back_to)
 
 
+func _build_filters(parent: Control) -> void:
+	var miles: bool = Profile.imperial()
+	var unit := "mi" if miles else "km"
+	var metres := RiderProfile.M_PER_MI if miles else 1000.0
+	var near := 12 if miles else 20
+	var far := 25 if miles else 40
+	_distances = [[tr("Any distance"), 0.0, INF], [tr("Up to %s") % ("%d %s" % [near, unit]), 0.0, near * metres],
+		["%d-%d %s" % [near, far, unit], near * metres, far * metres], [tr("Over %s") % ("%d %s" % [far, unit]), far * metres, INF]]
+	_search = UI.search_field(parent, "Search by name", _refresh_list)
+	var filters := UI.filter_row(parent)
+	_distance = UI.filter_menu(filters, _distances.map(func(d): return d[0]), _refresh_list)
+	_climbing = UI.filter_menu(filters, CLIMBING.map(func(c): return c[0]), _refresh_list)
+	_sort = UI.filter_menu(filters, RouteLibrary.SORTS.map(func(s): return tr("Sort: %s") % tr(s)), _refresh_list)
+	_count = UI.filter_count(parent, func():
+		_clear_filters()
+		_refresh_list())
+
+
+func _clear_filters() -> void:
+	_search.text = ""
+	for menu in [_distance, _climbing, _sort]:
+		menu.selected = 0
+
+
+## The routes of the open tab that match the filters, sorted.
+func _shown(all: Array) -> Array:
+	var distance: Array = _distances[_distance.selected]
+	var climbing: Array = CLIMBING[_climbing.selected]
+	return RouteLibrary.sort(RouteLibrary.filter(RouteLibrary.in_tab(all, _tab), {"search": _search.text,
+		"min_distance": distance[1], "max_distance": distance[2], "min_ascent": climbing[1], "max_ascent": climbing[2]}),
+		RouteLibrary.SORTS[_sort.selected])
+
+
 func _pick_tab(tab: String) -> void:
 	_tab = tab
 	UI.show_tab(_tabs, RouteLibrary.TABS, tab)
 	_refresh_list()
 
 
-## Opens a route by id, read again from the library; the first of the tab when it is gone.
+## Opens a route by id, read again from the library; the first one listed when it is gone.
 func _open_id(id: String) -> void:
 	var all := RouteLibrary.list()
-	var found := all.filter(func(e): return e.id == id) + RouteLibrary.in_tab(all, _tab)
+	var found := all.filter(func(e): return e.id == id) + _shown(all)
 	_open(found[0] if found else {})
 
 
@@ -74,13 +117,16 @@ func _refresh_list() -> void:
 		_draw.tooltip_text = tr("Install a map pack with roads to draw routes. Older packs must be rebuilt.") \
 			if _draw.disabled else ""
 	var all := RouteLibrary.list()
-	UI.tab_counts(_tabs, RouteLibrary.TABS, RouteLibrary.TABS.map(func(t): return RouteLibrary.in_tab(all, t).size()))
-	var routes := RouteLibrary.in_tab(all, _tab)
-	if routes.is_empty():
+	UI.tab_counts(_tabs, RouteLibrary.TABS, RouteLibrary.TABS.map(func(t): return RouteLibrary.in_tab(all, t).size()))  # without the filters
+	var routes := _shown(all)
+	_count.text = (tr("%d route") if routes.size() == 1 else tr("%d routes")) % routes.size()
+	if RouteLibrary.in_tab(all, _tab).is_empty():
 		var empty := UI.label(_list, "Routes you import or draw are kept here.", "MutedLabel")
 		if _tab == "Favourites":
 			empty.text = "Star a route to keep it here."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif routes.is_empty():
+		UI.label(_list, "No route matches these filters.", "MutedLabel")
 	for e in routes:
 		_row(e)
 	if _tab == "My routes":
@@ -214,6 +260,7 @@ func _on_file(file_name: String, text: String) -> void:
 	var result := RouteLibrary.import_gpx(text, file_name)
 	Notify.result(result)
 	if result.ok:
+		_clear_filters()  # they could hide the new route
 		_pick_tab("My routes")
 		_open_id(result.id)
 

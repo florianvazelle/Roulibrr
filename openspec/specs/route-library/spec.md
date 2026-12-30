@@ -85,8 +85,23 @@ The routes screen SHALL show three tabs: Favourites (every favourited route), My
 - **WHEN** the screen is shown at 593×356
 - **THEN** the tabs are a dropdown with the same counts, and nothing overflows the window
 
+### Requirement: Route search, filters and sorting
+The routes screen SHALL filter the open tab by name search, distance range and climbing range, and sort it by shortest, longest or most climbing. The search SHALL ignore case, accents and punctuation. Distance ranges SHALL be in the rider's unit. The number of matching routes and a "Reset filters" action SHALL be shown, and the tabs' counts SHALL ignore the filters. Map packs SHALL stay listed in My routes whatever the filters.
+
+#### Scenario: Search without accents
+- **WHEN** the rider types "bedoin" in the Library tab
+- **THEN** only "Mont Ventoux from Bédoin" is listed, the count says "1 route", and the tab still reads "Library 14"
+
+#### Scenario: Nothing matches
+- **WHEN** no route of the tab matches the filters
+- **THEN** the list says so, and the route already previewed stays open
+
+#### Scenario: Import with filters set
+- **WHEN** the rider imports a GPX file while filters are set
+- **THEN** the filters are reset, so the new route is listed and selected
+
 ### Requirement: Favourite routes
-Every route row SHALL have a star that marks the route as a favourite. Favourites SHALL be kept on the device after a restart and SHALL be listed first in each tab. Deleting a route SHALL remove it from the favourites.
+Every route row SHALL have a star that marks the route as a favourite. Favourites SHALL be kept on the device after a restart and SHALL be listed first in each tab in the default order. Deleting a route SHALL remove it from the favourites.
 
 #### Scenario: Favourite from the library
 - **WHEN** the rider stars Mont Ventoux in the Library tab

@@ -79,49 +79,27 @@ func _open_first() -> void:
 ## which holds race, effort, TSS and sort so the list stays near the top.
 func _build_filters(parent: Control, band: HBoxContainer, compact: bool) -> void:
 	_tabs = UI.library_tabs(band, parent, compact, WorkoutLibrary.TABS, _tab, _pick_tab)
-	_search = LineEdit.new()
-	_search.placeholder_text = "Search by name or goal"
-	_search.right_icon = load("res://assets/ui/icons/search.svg")
-	_search.custom_minimum_size.y = UI.MIN_TOUCH
-	_search.text_changed.connect(func(_t): _refresh_list())
-	parent.add_child(_search)
+	_search = UI.search_field(parent, "Search by name or goal", _refresh_list)
 	for t in WorkoutLibrary.templates():
 		if t.goal not in _goals:
 			_goals.append(t.goal)
-	var main := HFlowContainer.new()  # wraps on narrow windows instead of widening the page
-	main.add_theme_constant_override("h_separation", 8)
-	main.add_theme_constant_override("v_separation", 8)
-	parent.add_child(main)
+	var main := UI.filter_row(parent)
 	_goal = _options(main, _goals)
 	_length = _options(main, LENGTHS.map(func(d): return d[0]))
 	_more = UI.button(main, "More filters", func():
 		_more_box.visible = not _more_box.visible
 		_refresh_list())
-	_more_box = HFlowContainer.new()
-	_more_box.add_theme_constant_override("h_separation", 8)
-	_more_box.add_theme_constant_override("v_separation", 8)
+	_more_box = UI.filter_row(parent)
 	_more_box.visible = false
-	parent.add_child(_more_box)
 	_race = _options(_more_box, ["Any race"] + WorkoutLibrary.RACES)
 	_effort = _options(_more_box, ["Any effort"] + WorkoutLibrary.EFFORTS)
 	_tss = _options(_more_box, MAX_TSS.map(func(d): return d[0]))
 	_sort = _options(_more_box, WorkoutLibrary.SORTS.map(func(s): return tr("Sort: %s") % tr(s)))
-	var status := UI.row(parent, 8)
-	_count = UI.label(status, "", "MutedLabel")
-	_count.size_flags_horizontal = SIZE_EXPAND_FILL
-	_count.size_flags_vertical = SIZE_SHRINK_CENTER
-	UI.button(status, "Reset filters", _reset)
+	_count = UI.filter_count(parent, _reset)
 
 
 func _options(parent: Control, items: Array) -> OptionButton:
-	var node := OptionButton.new()
-	for item in items:
-		node.add_item(item)
-	node.focus_mode = FOCUS_NONE
-	node.item_selected.connect(func(_i): _refresh_list())
-	parent.add_child(node)
-	UI._menu_focus(node)  # the filters are reachable with the keyboard too
-	return node
+	return UI.filter_menu(parent, items, _refresh_list)
 
 
 func _pick_tab(tab: String) -> void:
