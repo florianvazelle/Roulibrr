@@ -172,7 +172,7 @@ When a connected device sends no value for a reading for 3 seconds, the system S
 - **THEN** live power is absent
 
 ### Requirement: Calm reconnection
-After an unexpected disconnection, the system SHALL try to reconnect the same device by itself, one attempt at a time, waiting 2, 4, 8 and 16 seconds between attempts and then 30 seconds, without a message per failed attempt. It SHALL stop when the device is back, or when the user disconnects it or picks another device.
+After an unexpected disconnection, the system SHALL try to reconnect the same device by itself, one attempt at a time, waiting 2, 4, 8 and 16 seconds between attempts and then 30 seconds, without a message per failed attempt. Except on the web, each attempt SHALL also listen for the device for 15 seconds, without showing a search, and SHALL connect as soon as it is heard. An OpenBikeControl controller that comes back under a new address SHALL be recognised by its name. It SHALL stop when the device is back, or when the user disconnects it or picks another device.
 
 #### Scenario: Trainer sleeps and wakes
 - **GIVEN** the trainer dropped and stays asleep for 2 minutes

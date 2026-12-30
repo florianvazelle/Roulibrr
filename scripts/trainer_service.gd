@@ -56,6 +56,12 @@ const KIND_NAMES := {"trainer": "trainer or power meter", "power": "trainer or p
 	"cadence": "speed or cadence sensor", "controller": "ride controller"}
 ## A search stops by itself after this long.
 const SEARCH_SECONDS := 30.0
+## Each reconnection attempt also listens this long: Linux forgets an unpaired device soon after it drops.
+const LISTEN_SECONDS := 15.0
+## The real gear is measured over this many readings in a row that agree within this factor, above this cadence.
+const MEASURE_READINGS := 10
+const MEASURE_SPREAD := 1.08
+const MEASURE_RPM := 50.0
 
 var devices_path := "user://devices.json"
 var settings_path := "user://settings.json"
@@ -104,6 +110,7 @@ var riding := false:
 var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
 var _scan_kind := "trainer"
 var _search_until := INF
+var _listen_until := -INF  # a scan for dropped devices runs until then, unseen by the rider
 var _seen := 0  # devices found in this scan, the order's tie-break
 var _devices := {}  # id -> BleDevice
 var _reconnect := {}  # id -> {kind, name, attempt, next_at} for devices that dropped
@@ -111,6 +118,8 @@ var _vibrated_at := -INF
 var _no_vibration := {}  # ids of controllers that dropped after a vibration
 var _pedal_since := -1.0
 var _pedalling_since := -1.0  # -1 while coasting
+var _ratios := []  # the last wheel turns per crank turn the trainer reported
+var _measured := false  # the real gear was measured since the trainer connected
 var _shifted := false  # a shift not sent yet
 var _sent_share := 0.0  # the freewheel share in the last simulation command
 var _last_sent := {}
@@ -311,6 +320,32 @@ func vibrate(pattern: int) -> void:
 	backend.write(controller.id, ObcButtons.SERVICE, ObcButtons.VIBRATION, PackedByteArray([0x03, pattern, 0, 0]))
 
 
+## Sets the cog from the trainer's own speed and cadence once they agree. A wrong real gear leaves no gears to shift to.
+## The virtual gear moves along, so the resistance stays the same.
+## shortcut: trusts the trainer's speed to be its wheel's, exclude trainers that report a simulated speed if one turns up.
+func _measure_real_gear() -> void:
+	var now: float = clock.call()
+	var speed = trainer.reading("speed", now)
+	var cadence = trainer.reading("cadence", now)
+	if _measured or speed == null or cadence == null or cadence < MEASURE_RPM:
+		_ratios.clear()
+		return
+	_ratios.append(speed / (cadence / 60.0 * WHEEL_M))
+	if _ratios.size() > MEASURE_READINGS:
+		_ratios.pop_front()
+	if _ratios.size() < MEASURE_READINGS or _ratios.min() < 1.0 or _ratios.max() > _ratios.min() * MEASURE_SPREAD:
+		return
+	_measured = true
+	var ratio: float = _ratios.reduce(func(a, b): return a + b) / _ratios.size()
+	if absf(ratio / real_ratio() - 1.0) < 0.1:
+		return  # the setting is right, to about a tooth
+	var before := start_gear()
+	real_cog = clampi(roundi(real_chainring / ratio), 9, 40)
+	gear = clampi(gear + start_gear() - before, 1, GEARS)
+	_save_settings()
+	devices_changed.emit()
+
+
 func real_ratio() -> float:
 	return real_chainring / float(real_cog)
 
@@ -356,6 +391,7 @@ func use_simulated() -> void:
 ## Scans for one slot (Reconnect) or "any" (Search); a remembered device of that slot connects by itself.
 func scan(kind: String) -> void:
 	_scan_kind = kind
+	_listen_until = -INF
 	found.clear()
 	_seen = 0
 	scanning = not backend.picks_device
@@ -371,12 +407,14 @@ func search() -> void:
 
 
 func stop_search() -> void:
+	_listen_until = -INF
 	backend.stop_scan()
 	scanning = false
 	found_changed.emit()
 
 
 func connect_found(id: String) -> void:
+	_listen_until = -INF
 	backend.stop_scan()
 	scanning = false
 	if found.has(id):
@@ -497,6 +535,8 @@ func _process(_delta: float) -> void:
 	if trainer is BleDevice:
 		trainer.mass_kg = trainer_mass_kg if trainer_mass_kg > 0.0 else rider_mass_kg  # as mass_ratio assumes
 		trainer.tick(clock.call())
+	if controller:
+		controller.tick(clock.call())
 	_apply_mode(false)
 	_retry_dropped()
 	if scanning and _scan_kind == "any" and clock.call() >= _search_until:
@@ -508,6 +548,12 @@ func _process(_delta: float) -> void:
 ## One connection attempt at a time per dropped device, waiting longer after each failure.
 func _retry_dropped() -> void:
 	var now: float = clock.call()
+	if _listen_until > -INF and (_reconnect.is_empty() or now >= _listen_until):
+		_listen_until = -INF
+		backend.stop_scan()
+	if not scanning and not backend.picks_device and _listen_until == -INF and _reconnect.values().any(func(r): return now >= r.next_at):
+		_listen_until = now + LISTEN_SECONDS
+		backend.scan("any")  # before the attempts: they need the device seen again
 	for id in _reconnect:
 		var r: Dictionary = _reconnect[id]
 		if now >= r.next_at:
@@ -520,9 +566,17 @@ func _on_notified(id: String, characteristic: String, bytes: PackedByteArray) ->
 	if _devices.has(id):
 		_devices[id].last_data_at = clock.call()
 		_devices[id].on_notified(characteristic, bytes)
+		if trainer == _devices[id] and characteristic in [BleProtocol.INDOOR_BIKE_DATA, BleProtocol.TACX_FEC_DATA]:
+			_measure_real_gear()
 
 
 func _on_found(id: String, device_name: String, rssi := 0, services := PackedStringArray()) -> void:
+	if not _reconnect.has(id) and ObcButtons.SERVICE in services:
+		_adopt_new_address(id, device_name)
+	if _reconnect.has(id):
+		_reconnect[id].next_at = clock.call()  # it is back: no need to wait
+	if _listen_until > -INF:
+		return
 	if _devices.has(id) or found.has(id):
 		return
 	var known := remembered.values().any(func(r): return r.get("id") == id)
@@ -534,6 +588,16 @@ func _on_found(id: String, device_name: String, rssi := 0, services := PackedStr
 		connect_found(id)
 	else:
 		found_changed.emit()
+
+
+## A phone used as a controller changes its Bluetooth address every few minutes: the lost one is known by its name.
+func _adopt_new_address(id: String, device_name: String) -> void:
+	for old in _reconnect:
+		var r: Dictionary = _reconnect[old]
+		if r.kind == "controller" and r.name == device_name and device_name != "Bluetooth device":
+			_reconnect.erase(old)
+			_reconnect[id] = r
+			return
 
 
 func _on_connected(id: String, services: PackedStringArray) -> void:
@@ -586,6 +650,7 @@ func _on_connected(id: String, services: PackedStringArray) -> void:
 	set(SLOTS[kind], device)
 	if kind == "trainer":
 		_pedal_since = -1.0  # ERG eases in again
+		_measured = false
 	elif kind == "power" and trainer is SimulatedTrainer:
 		_drop(trainer)
 		trainer = null
@@ -608,7 +673,7 @@ func _on_failed(id: String, text: String) -> void:
 	if controller != null and controller.id == id and clock.call() - _vibrated_at < VIBRATION_REPLY_SECONDS:
 		controller.can_vibrate = false
 		return  # it can't vibrate: nothing the rider needs to know
-	if not _reconnect.has(id):  # retries fail quietly
+	if not _reconnect.has(id) and not (id == "" and _listen_until > -INF):  # retries fail quietly
 		message.emit(text, "error")
 
 
@@ -684,7 +749,11 @@ func _apply_mode(force: bool, resend := false) -> void:
 				_send("sim", snappedf(grade, 0.01), true)
 				return
 			if virtual_shifting:
-				grade = gear_grade(gear, real_ratio(), road_speed, rider_mass_kg, grade)
+				# The speed this gear gives at the wheel's own: a shift is felt at once, not as the ride's speed catches up.
+				var wheel = trainer.reading("speed", clock.call())
+				var speed: float = road_speed if wheel == null else wheel * gear_ratio(gear) / real_ratio()
+				# Per kilo of the mass the trainer assumes, as the trainer turns the grade back into force with that.
+				grade = gear_grade(gear, real_ratio(), speed, trainer_mass_kg if trainer_mass_kg > 0.0 else rider_mass_kg, grade)
 			# Freewheeling: no hill to push against, then it eases back in. Descents pass through.
 			var share := clampf((clock.call() - _pedalling_since) / FREEWHEEL_RAMP, 0.0, 1.0) if _pedalling_since >= 0.0 else 0.0
 			if grade > 0.0:

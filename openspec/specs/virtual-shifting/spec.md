@@ -37,7 +37,7 @@ The system SHALL offer 24 virtual gears, with gear ratios rising progressively f
 - **THEN** the gear is 17
 
 ### Requirement: Gear to resistance
-While gears are in use, the system SHALL send the trainer a simulation grade, never a power target. The grade SHALL make the trainer push back with the force the road needs at the rider's speed, multiplied by the virtual gear's ratio over the real gear's ratio, given that the flywheel turns at the speed the real gear gives. It SHALL start from the scaled road grade, use the rider weight plus the chosen bike's weight, need no cadence, and be clamped to -25 % and 40 %.
+While gears are in use, the system SHALL send the trainer a simulation grade, never a power target. The grade SHALL make the trainer push back with the force the road needs at the speed the virtual gear gives, multiplied by the virtual gear's ratio over the real gear's ratio, given that the flywheel turns at the speed the real gear gives. That speed SHALL come from the trainer's own speed, or from the ride's while the trainer sends none, so a shift is felt at once. It SHALL start from the scaled road grade, use the rider weight plus the chosen bike's weight, need no cadence, and be clamped to -25 % and 40 %.
 
 #### Scenario: Harder gear
 - **WHEN** the rider rides on a flat road and shifts up one gear
@@ -126,6 +126,13 @@ While the Virtual shifting switch is on and a controllable trainer is connected,
 #### Scenario: Switch off
 - **WHEN** the rider turns the switch off on the Devices screen and returns home
 - **THEN** the card no longer shows the cassette icon
+
+### Requirement: Real gear measured
+Once per trainer connection, when 10 readings in a row of the trainer's speed and cadence agree, the system SHALL compare the gear they show with the real gear setting. When they differ by 10 % or more it SHALL set the cog to match, keep it in the settings, and move the virtual gear along so the resistance does not jump. A later change by the rider SHALL stay until the next connection.
+
+#### Scenario: Wrong setting
+- **WHEN** the real gear is set to 50×10 and the rider holds 95 rpm at 28.5 km/h
+- **THEN** the cog becomes 21, and the rider has gears left to shift up
 
 ### Requirement: Real gear setting
 While the Virtual shifting switch is shown and on, the devices screen SHALL let the rider set the real gear the bike stays in on the trainer: chainring teeth (20–60, default 50) and cog teeth (9–40, default 17), stored per profile. Changing either SHALL move the current gear to the starting gear for the new real gear.

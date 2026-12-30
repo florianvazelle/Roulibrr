@@ -11,6 +11,8 @@ const SYNC_RX := "0003"  # commands
 const SYNC_TX := "0004"  # command answers
 const RIDE_ON := [0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E]  # "RideOn"
 const CLICK_V2_START := [0xFF, 0x04, 0x00]
+## A Click v2 switches itself off about 65 s after its handshake, so it is greeted again well before.
+const GREET_SECONDS := 25.0
 const CLICK := 0x37
 const PLAY := 0x07
 const RIDE := 0x23
@@ -38,6 +40,7 @@ const LEFT_HALF_TEXT := "Without a recent unlock in the Zwift app, this half sto
 var _service := SERVICE
 var _held := []
 var _click_v2 := false
+var _greeted_at := -INF
 var _right_half := false  # a Click v2 used by its right half alone: + and B shift
 var _play := {}  # PLAY_LEFT or PLAY_RIGHT once a message told which half this is
 
@@ -50,6 +53,13 @@ func _init(backend: BleBackend, device_id: String, device_name: String, device_s
 		_right_half = _click_v2 and not "(left)" in device_name  # only desktop names the half; the right one is advised
 	_backend.subscribe(id, _service, ASYNC)
 	_backend.subscribe(id, _service, SYNC_TX)
+	_backend.write(id, _service, SYNC_RX, PackedByteArray(RIDE_ON))
+
+
+func tick(now: float) -> void:
+	if not _click_v2 or state != "connected" or now - maxf(connected_at, _greeted_at) < GREET_SECONDS:
+		return
+	_greeted_at = now
 	_backend.write(id, _service, SYNC_RX, PackedByteArray(RIDE_ON))
 
 

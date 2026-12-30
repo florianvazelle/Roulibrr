@@ -961,11 +961,17 @@ func test_heavier_rider_harder_gear(t) -> void:
 	service.free()
 
 
-func _pedal(service: TrainerService, cadence: float, power: int) -> void:
-	var b := _bytes([0x44, 0x00, 0xA8, 0x0C, 0, 0, 0, 0])
+func _pedal(service: TrainerService, cadence: float, power: int, kph := 32.4) -> void:
+	var b := _bytes([0x44, 0x00, 0, 0, 0, 0, 0, 0])
+	b.encode_u16(2, roundi(kph * 100.0))
 	b.encode_u16(4, roundi(cadence * 2.0))
 	b.encode_s16(6, power)
 	service.backend.notified.emit("1", "2ad2", b)
+
+
+## The road speed gear g gives at _pedal's 9 m/s in the default real gear.
+func _gear_speed(g: int) -> float:
+	return 9.0 * TrainerService.gear_ratio(g) * 17 / 50.0
 
 
 ## Grade (%) of the last simulation command.
@@ -1033,7 +1039,7 @@ func test_virtual_shifting_drives_grade(t) -> void:
 	backend.writes.clear()
 	service.set_road_grade(6.0, 4.0)
 	var before := _sent_grade(service)
-	t.check(absf(before - TrainerService.gear_grade(17, 50 / 17.0, 4.0, service.rider_mass_kg, 4.5)) < 0.01, "gear 17 on 6 %%, got %.2f" % before)
+	t.check(absf(before - TrainerService.gear_grade(17, 50 / 17.0, _gear_speed(17), service.rider_mass_kg, 4.5)) < 0.01, "gear 17 on 6 %%, got %.2f" % before)
 	now[0] += 1.0
 	service.shift(1)
 	t.check(_sent_grade(service) > before, "gear 18 is harder")
@@ -1069,6 +1075,40 @@ func test_virtual_shifting_drives_grade(t) -> void:
 	var none := TrainerService.new()
 	t.check(none.gears_off_reason() == "no controllable trainer", "no trainer, no gears")
 	none.free()
+
+
+## From a rider's log: set to 50x10, but 95 rpm turned the wheel at 28.5 km/h, so only one gear was left to shift up.
+func test_real_gear_measured(t) -> void:
+	var service := _service(t)
+	var now := _clocked(service)
+	service.set_real_gear(50, 10)
+	_granted(service)
+	t.check(service.gear == 23, "one gear left before the measure")
+	service.shift(1)
+	for i in 9:
+		now[0] += 1.0
+		_pedal(service, 95, 90, 28.5 + 0.1 * (i % 3))
+	t.check(service.real_cog == 10, "not yet")
+	_pedal(service, 95, 90, 28.5)
+	t.check(service.real_cog == 21 and service.gear == service.start_gear() + 1 and service.gear < 18, "50x21, the shift kept, got %d in gear %d" % [service.real_cog, service.gear])
+	now[0] += 1.0
+	service.set_road_grade(0.0)
+	var before := _sent_grade(service)
+	now[0] += 0.3
+	service.shift(5)
+	service.set_road_grade(0.0)
+	t.check(_sent_grade(service) > before + 2.0, "a flat free ride gets hard at once, from %.2f to %.2f" % [before, _sent_grade(service)])
+	service.set_real_gear(50, 12)
+	for i in 20:
+		_pedal(service, 95, 90, 28.5)
+	t.check(service.real_cog == 12, "the rider's own change stays")
+	service.free()
+	service = _service(t)
+	_granted(service)
+	for i in 40:
+		_pedal(service, 90, 90, 20.0 + 10.0 * (i % 2))
+	t.check(service.real_cog == 17, "readings that disagree change nothing")
+	service.free()
 
 
 func test_freewheel(t) -> void:
@@ -1128,7 +1168,7 @@ func test_simulation_send_rate(t) -> void:
 	for frame in 10:
 		now[0] += 0.02
 		service.set_road_grade(4.0, 5.0)
-	var last := TrainerService.gear_grade(22, 50 / 17.0, 5.0, service.rider_mass_kg, 3.0)
+	var last := TrainerService.gear_grade(22, 50 / 17.0, _gear_speed(22), service.rider_mass_kg, 3.0)
 	t.check(backend.writes.size() == 2 and absf(_sent_grade(service) - last) < 0.01, "five quick shifts: the first, then the last gear, got %s" % [backend.writes])
 	backend.writes.clear()
 	for frame in 500:
@@ -1289,6 +1329,70 @@ func test_calm_reconnection(t) -> void:
 		service._process(0.0)
 	t.check(backend.connects.size() == count, "no attempt after the user disconnects")
 	service.free()
+
+
+## Linux forgets an unpaired device after a drop, so each attempt listens for it too, without showing a search.
+func test_dropped_device_is_listened_for(t) -> void:
+	var service := _service(t)
+	var now := _clocked(service)
+	var backend: FakeBackend = service.backend
+	backend.picks_device = false
+	_connect(service, "controller", "9", ["fc82"])
+	service.stop_search()
+	backend.scans.clear()
+	backend.connects.clear()
+	backend.disconnected.emit("9")
+	now[0] = 2.0
+	service._process(0.0)
+	t.check(backend.scans == [["any", false]] and not service.scanning and backend.connects == ["9"], "listens, got %s %s" % [backend.scans, backend.connects])
+	backend.device_found.emit("5", "Somebody's strap", -50, PackedStringArray(["180d"]))
+	t.check(service.found.is_empty(), "strangers are not listed")
+	now[0] = 3.0
+	backend.device_found.emit("9", "Device 9", -50, PackedStringArray(["fc82"]))
+	service._process(0.0)
+	t.check(backend.connects == ["9", "9"], "tried as soon as it is heard")
+	backend.connected.emit("9", PackedStringArray(["fc82"]))
+	service._process(0.0)
+	t.check(service.controller.state == "connected" and service._listen_until == -INF, "back, and quiet again")
+	service.free()
+
+
+## A phone comes back under a new Bluetooth address.
+func test_phone_controller_changes_address(t) -> void:
+	var service := _service(t)
+	var now := _clocked(service)
+	var backend: FakeBackend = service.backend
+	backend.picks_device = false
+	service.scan("controller")
+	backend.device_found.emit("7", "Phone", -50, PackedStringArray(["f680"]))
+	backend.connected.emit("7", PackedStringArray(["f680"]))
+	service.stop_search()
+	backend.disconnected.emit("7")
+	now[0] = 2.0
+	service._process(0.0)
+	backend.connects.clear()
+	backend.device_found.emit("3", "Other phone", -50, PackedStringArray(["f680"]))
+	backend.device_found.emit("8", "Phone", -50, PackedStringArray(["f680"]))
+	service._process(0.0)
+	t.check(backend.connects == ["8"], "the phone of that name only, got %s" % [backend.connects])
+	backend.connected.emit("8", PackedStringArray(["f680"]))
+	t.check(service.controller.id == "8" and service.controller.state == "connected" and service.remembered.controller.id == "8"
+		and service._reconnect.is_empty(), "in its slot under the new address")
+	service.free()
+
+
+func test_click_v2_kept_awake(t) -> void:
+	for case in [["Zwift Click (right)", 2], ["Zwift Ride", 0]]:
+		var service := _service(t, "controller")
+		var now := _clocked(service)
+		service.backend.device_found.emit("9", case[0])
+		service.backend.connected.emit("9", PackedStringArray(["fc82"]))
+		service.backend.writes.clear()
+		for second in 60:
+			now[0] += 1.0
+			service._process(0.0)
+		t.check(service.backend.writes.size() == case[1], "%s greeted again %d times in a minute, got %s" % [case[0], case[1], service.backend.writes])
+		service.free()
 
 
 func test_trainer_reconnects_during_workout(t) -> void:
@@ -2252,6 +2356,7 @@ func test_tacx_same_as_ftms(t) -> void:
 			var cadence := 0 if i in range(40, 60) else 90
 			if fec:
 				service.backend.notified.emit("1", "fec2", _tacx_data(cadence, 200 if cadence else 0))
+				service.backend.notified.emit("1", "fec2", _bytes([0xA4, 9, 0x4E, 5, 0x10, 0x19, 4, 0, 0x28, 0x23, 0xFF, 0x24, 0x3B]))  # 9 m/s, as _pedal
 			else:
 				_pedal(service, cadence, 200 if cadence else 0)
 			if i == 80:

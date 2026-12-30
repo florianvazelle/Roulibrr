@@ -436,6 +436,13 @@ A Click v2 SHALL be usable by its right half alone, which Zwift does not lock: +
 - **WHEN** the rider opens Devices with the left half connected
 - **THEN** its tile warns about the lock and advises the right half
 
+### Requirement: Click v2 kept awake
+While a Click v2 is connected, the system SHALL repeat its handshake every 25 seconds, as it switches itself off about a minute after the last one.
+
+#### Scenario: Long block without a press
+- **WHEN** a Click v2 has been connected for a minute
+- **THEN** its handshake was sent again twice
+
 ### Requirement: Devices let go on quit
 On desktop, the system SHALL disconnect its Bluetooth devices when the app quits, waiting at most 1.5 seconds, so the next start opens a new connection.
 

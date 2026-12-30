@@ -16,6 +16,7 @@ use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::StreamExt;
 use godot::prelude::*;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 struct RoulibrrBle;
@@ -224,6 +225,7 @@ async fn worker(mut commands: mpsc::UnboundedReceiver<Command>, events: std_mpsc
         scan_all: false,
         scanning: false,
         connecting: HashSet::new(),
+        listeners: HashMap::new(),
     };
     loop {
         tokio::select! {
@@ -276,6 +278,8 @@ struct Worker {
     scanning: bool,
     /// Devices with a connection attempt running.
     connecting: HashSet<String>,
+    /// Each device's connection task, which then passes on its notifications.
+    listeners: HashMap<String, JoinHandle<()>>,
 }
 
 impl Worker {
@@ -422,7 +426,12 @@ impl Worker {
         self.connecting.insert(id.clone());
         let events = self.events.clone();
         let done = self.done.clone();
-        tokio::spawn(async move {
+        // BlueZ's notification stream outlives a drop: the old task would report everything twice.
+        if let Some(old) = self.listeners.remove(&id) {
+            old.abort();
+        }
+        let key = id.clone();
+        let listener = tokio::spawn(async move {
             let result = connect(&peripheral).await;
             if result.is_err() {
                 let _ = limit(COMMAND_LIMIT, peripheral.disconnect()).await;
@@ -448,6 +457,7 @@ impl Worker {
                 }
             }
         });
+        self.listeners.insert(key, listener);
     }
 
     /// Resumes a paused scan once no connection attempt is left.

@@ -33,6 +33,8 @@ Connect your smart trainer, pick a workout or a climb, and ride.
 
 <img src="docs/screenshots/ride.jpg" width="820" alt="Riding a climb on the Chianti route: power, speed and cadence at the top, the climb's profile, the lap card with the route map, and the trainer card with the gear, behind the see-through ghost of the best ride" />
 
+<a href="https://youtu.be/YZCSpKEwBRk"><b>▶ Watch the video</b></a>
+
 
 </div>
 
