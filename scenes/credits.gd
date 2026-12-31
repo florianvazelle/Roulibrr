@@ -26,7 +26,7 @@ func _ready() -> void:
 	UI.section(list, "Rider and app")
 	for line in FIXED:
 		_entry(list, line[0], line[1], line[2], line[3])
-	UI.footer(box, UI.go.bind(get_tree(), "main_menu"))
+	UI.footer(box, UI.go.bind(get_tree(), "data_help"))
 
 
 ## Title, then "author · licence" and the source link, which is not translated.

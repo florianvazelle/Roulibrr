@@ -22,7 +22,7 @@ Every bike SHALL be scaled to real size and SHALL provide saddle, handlebar, cra
 - **THEN** the rider sits on its saddle, holds its bars and pedals its cranks with no floating or sinking parts
 
 ### Requirement: Credits
-The app SHALL have a credits screen, reachable from Home, listing every bundled bike with its author, source and licence, and the rig and animation sources.
+The app SHALL have a credits screen, reachable from the Data & Help screen, listing every bundled bike with its author, source and licence, and the rig and animation sources.
 
 #### Scenario: CC-BY attribution
 - **WHEN** a CC-BY bike is bundled

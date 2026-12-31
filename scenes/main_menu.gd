@@ -87,8 +87,7 @@ func _ready() -> void:
 	_checklist()
 	_corner_bottom = UI.row(self, 12)
 	UI.button(_corner_bottom, "Try the demo", _demo_card)
-	UI.button(_corner_bottom, "Credits", UI.go.bind(get_tree(), "credits"))
-	UI.button(_corner_bottom, "User guide", OS.shell_open.bind("https://roulibrr.com/docs/"))
+	UI.button(_corner_bottom, "Data & Help", UI.go.bind(get_tree(), "data_help"))
 	var version := UI.label(_corner_bottom, "v" + str(ProjectSettings.get_setting("application/config/version", "0.1")), "MutedLabel")
 	version.size_flags_vertical = SIZE_SHRINK_CENTER
 	_hints = UI.row(self, 8)  # the keys, as the references show their pad buttons
@@ -147,7 +146,7 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## Large windows: the menu in the centre, the checklist top right, demo and credits bottom right, key hints bottom
+## Large windows: the menu in the centre, the checklist top right, demo and Data & Help bottom right, key hints bottom
 ## left. Medium windows: the menu moves left. Small windows: it also shrinks, so the corners keep their room.
 func _fit() -> void:
 	var compact := UI.is_compact(size)
@@ -392,6 +391,7 @@ func _offer_recovery() -> void:
 		var err := RideHistory.save(ride)
 		if err == OK:
 			Recorder.discard_current()
+			Notify.say(Backup.auto_run(Profile), "error")
 		else:
 			push_error("Cannot save recovered ride: %s" % error_string(err)))
 	m.add_button("Continue", "primary", _continue.bind(ride))

@@ -38,7 +38,8 @@ func _initialize() -> void:
 	await _home_card()  # late for the same reason
 	await _controller_holds()  # late: it changes scene too
 	await _open_buttons_menus()  # late: it changes scene too
-	await _rider_button()  # last: it changes scene
+	await _rider_button()  # late: it changes scene
+	await _data_help()  # last: it deletes all data
 	print("%d failure(s)" % failures)
 	quit(1 if failures else 0)
 
@@ -534,6 +535,109 @@ func _routes_library() -> void:
 	RidePacks._changed()
 
 
+## Data & Help from Home: links, Credits and back, a bad file, import, auto backup after a ride, both deletions.
+func _data_help() -> void:
+	RiderDefaults.use(root)
+	var profile := root.get_node("Profile")
+	profile.set_value("language", "en")  # switching riders applies it again
+	var trainer: TrainerService = root.get_node("Trainer")
+	var notify := root.get_node("Notify")
+	var safe := [profile.root, RouteLibrary.import_dir, RidePacks.dir, trainer.devices_path, root.get_node("Graphics").settings_path,
+		Backup.settings_path, RideHistory.dir].all(func(path): return path.begins_with("user://tests/"))
+	check(safe, "every path is a test one")
+	if not safe:
+		return  # never the rider's own data
+	var press := func(node: Node, text: String) -> void:
+		node.find_children("*", "Button", true, false).filter(func(b): return b.text == text)[0].pressed.emit()
+	var row := func(node: Node, text: String) -> Button:
+		return node.find_children("*", "Button", true, false).filter(func(b): return text in b.find_children("*", "Label", true, false).map(func(l): return l.text))[0]
+
+	var menu := await _open_menu()
+	var corner: Array = menu._corner_bottom.get_children().filter(func(b): return b is Button).map(func(b): return b.text)
+	check(corner == ["TRY THE DEMO", "DATA & HELP"], "one button for both: %s" % [corner])
+	press.call(menu, "DATA & HELP")
+	check(await _scene_after("DataHelp"), "it opens Data & Help")
+	menu.free()
+	check(row.call(current_scene, "Report an issue").tooltip_text == "https://github.com/florianvazelle/Roulibrr/issues/new?labels=bug", "the issue link")
+	row.call(current_scene, "Credits").pressed.emit()
+	check(await _scene_after("Credits"), "Credits opens")
+	await _press_esc()
+	check(await _scene_after("DataHelp"), "its Back returns to Data & Help")
+	var screen: Control = current_scene
+
+	screen._on_backup("notes.zip", "hello".to_utf8_buffer())
+	check(notify.text == "notes.zip is not a usable backup." and _modal_in(screen) == null, "a bad file is refused: %s" % notify.text)
+	var ride := RideRecorder.new_ride(1764000000, 200)
+	for i in 60:
+		RideRecorder.append_sample(ride, {"t": i, "speed": 10.0, "power": 200})
+	RideMetrics.finalize(ride)
+	RideHistory.save(ride)
+	var backup := Backup.build(profile)
+	profile.add_profile("Ben")
+	profile.set_value("language", "en")
+	RideHistory.save(ride)
+	screen._on_backup("mine.zip", backup.bytes)
+	await _press(_modal_in(screen), "Cancel")
+	check(profile.profiles.size() == 2, "cancelling an import changes nothing")
+
+	press.call(screen, "DELETE HISTORY")
+	await _press(_modal_in(screen), "Cancel")
+	check(RideHistory.list().size() == 1, "cancelling keeps the history")
+	press.call(screen, "DELETE HISTORY")
+	await _press(_modal_in(screen), "Delete history")
+	check(RideHistory.list().is_empty() and profile.active_name() == "Ben", "Ben's history is gone")
+	check(FileAccess.file_exists(profile.profile_dir("").path_join("rides/1764000000.json")), "the other rider's is not")
+
+	screen._on_backup("mine.zip", backup.bytes)
+	await _press(_modal_in(screen), "Replace my data")
+	check(await _scene_after("MainMenu"), "an import opens Home")
+	check(profile.profiles.size() == 1 and RideHistory.list().size() == 1, "with the backup's riders and rides")
+
+	var folder := ProjectSettings.globalize_path(DIR + "/backups")
+	RiderProfile._remove_tree(folder)
+	DirAccess.make_dir_recursive_absolute(folder)
+	screen = await _open_screen("data_help")
+	screen._set_folder(folder)
+	check(DirAccess.get_files_at(folder).size() == 1 and screen._turn_off.visible and screen._folder.text == folder, "picking a folder writes a first backup")
+	screen._set_folder("")
+	check(not screen._turn_off.visible and not screen._folder.visible, "turned off")
+	screen.free()
+	Backup.set_auto_folder(folder)
+	RiderProfile._remove_tree(folder)
+	DirAccess.make_dir_recursive_absolute(folder)
+	for gone in [false, true]:
+		if gone:
+			RiderProfile._remove_tree(folder)
+		ride.id = str(1764100000 + int(gone))
+		var report_script = load("res://scenes/ride_report.gd")
+		report_script.pending = {"ride": ride, "mode": "after_ride", "note": ""}
+		var report: Control = await _open_screen("ride_report")
+		notify.clear()
+		report._save()
+		check(await _scene_after("HistoryScreen"), "Save opens History")
+		report.free()
+		check(RideHistory.list().any(func(e): return e.id == ride.id), "the ride is saved")
+		if gone:
+			check(notify.text.begins_with("Auto backup failed") and notify.kind == "error", "a failed backup is said: %s" % notify.text)
+		else:
+			check(DirAccess.get_files_at(folder).size() == 1, "and backed up")
+
+	profile.add_profile("Ben")
+	profile.set_value("language", "en")
+	UI.go(self, "data_help")
+	await _scene_after("DataHelp")
+	screen = current_scene
+	press.call(screen, "DELETE ALL DATA")
+	await _press(_modal_in(screen), "Cancel")
+	check(profile.profiles.size() == 2, "cancelling keeps everything")
+	press.call(screen, "DELETE ALL DATA")
+	await _press(_modal_in(screen), "Delete all data")
+	check(await _scene_after("ProfilePicker") and FirstRunTour.step == "account", "deleting all data starts the tour")
+	check(profile.profiles.map(func(p): return p.name) == ["Rider"] and RideHistory.list().is_empty() and Backup.auto_settings().folder == "",
+		"nothing is left")
+	FirstRunTour.step = ""
+
+
 func _star_of(row: Button) -> StarButton:
 	return row.get_node(row.focus_neighbor_right)
 
@@ -541,7 +645,7 @@ func _star_of(row: Button) -> StarButton:
 ## The screens whose message labels moved to Notify still fit the smallest window, with no result label left.
 func _screens_fit() -> void:
 	var size := Vector2i(593, 356)
-	for scene in ["devices_screen", "routes_screen", "workouts_screen", "history_screen"]:
+	for scene in ["devices_screen", "routes_screen", "workouts_screen", "history_screen", "data_help"]:
 		var viewport := SubViewport.new()
 		viewport.size = size
 		root.add_child(viewport)
@@ -551,7 +655,7 @@ func _screens_fit() -> void:
 			await process_frame
 		for problem in LayoutCheck.problems(screen, Rect2(Vector2.ZERO, size)):
 			check(false, "%s at 593x356: %s" % [scene, problem])
-		check(screen.find_children("*", "Label", true, false).filter(func(l): return l.theme_type_variation == "ErrorLabel").is_empty(),
+		check(scene == "data_help" or screen.find_children("*", "Label", true, false).filter(func(l): return l.theme_type_variation == "ErrorLabel").is_empty(),
 			"%s keeps no red result label" % scene)
 		viewport.free()
 

@@ -27,12 +27,16 @@ During the tour, "Who's riding?" SHALL NOT show Back or "Manage profiles", and E
 - **THEN** Anna is active and the tour goes on to the next step that applies
 
 ### Requirement: Tour runs once
-Once a rider has been picked or added on step 1, the tour SHALL be recorded as done and SHALL NOT start on later launches, even if steps 2 or 3 were skipped.
+Once a rider has been picked or added on step 1, the tour SHALL be recorded as done and SHALL NOT start on later launches, even if steps 2 or 3 were skipped. Deleting all data SHALL erase that record and start the tour again.
 
 #### Scenario: Quit after step 1
 - **GIVEN** the rider picked a profile on step 1 and closed the app on Devices
 - **WHEN** the app starts again
 - **THEN** it opens as a toured install
+
+#### Scenario: After deleting all data
+- **WHEN** the rider deletes all data
+- **THEN** the tour starts at step 1
 
 ### Requirement: Devices step
 After step 1, the tour SHALL open Devices as step 2 unless a trainer or power meter is connected. A remembered one that is not connected (off or out of range) SHALL still show the step. During the tour Devices SHALL show "Step 2 of 3" and a "Next" main action that continues the tour; Back and Esc SHALL return to step 1.

@@ -448,7 +448,7 @@ write("Home.dc.html", page("Home", f'''<div style="position: relative; width: 12
 </nav>
 {checklist}
 <div style="position: absolute; left: 24px; top: 668px; display: flex; align-items: center; gap: 6px"><img src="/_blob/{BLOB["enter"]}" alt="Enter" style="width: 30px; height: 30px">{muted("Select")}</div>
-<div style="position: absolute; right: 24px; top: 652px; display: flex; align-items: center; gap: 12px">{btn("Try the demo", "HomeDemo.dc.html")}{btn("Credits", "Credits.dc.html")}{muted("v0.1.0")}</div>
+<div style="position: absolute; right: 24px; top: 652px; display: flex; align-items: center; gap: 12px">{btn("Try the demo", "HomeDemo.dc.html")}{btn("Data & Help", "DataHelp.dc.html")}{muted("v0.1.0")}</div>
 </div>'''))
 
 demo_rows = "".join(f'<button style="box-sizing: border-box; width: 100%; height: 44px; padding: 0 14px; text-align: left; border-radius: 18px; {D}; font-size: 19px; background: {BRAND if i == 0 else RAISED}; color: {BG if i == 0 else MUTED}">{t}</button>' for i, t in enumerate(["Free ride", "Sweet Spot 3x12", "Alpe d'Huez"]))
@@ -602,7 +602,15 @@ credit = lambda t, by, url: card(f'{section(t)}{muted(by)}<a href="{url}" style=
 write("Credits.dc.html", menu("Credits", f'''{section("Bikes")}{muted("Only the generic bike is bundled; it was made for Roulibrr.")}{section("Rider and app")}
 {credit("Rider skeleton (Human template)", "Scott Petrovic, Mesh2Motion · CC0 1.0", "https://github.com/scottpetrovic/mesh2motion-app")}
 {credit("Barlow fonts", "The Barlow Project Authors · SIL OFL 1.1", "https://github.com/jpt/barlow")}
-{credit("Godot Engine", "Godot Engine contributors · MIT", "https://godotengine.org")}'''))
+{credit("Godot Engine", "Godot Engine contributors · MIT", "https://godotengine.org")}''',
+    footer=imp("UiFooter", 960, 48, width=960, back="DataHelp.dc.html")))
+link_row = lambda ic, name, detail="", href=None: list_row(name, detail, href=href, lead=f'<span style="color: {MUTED}">{icon(ic)}</span>')
+rule = f'<div style="height: 1px; background: {MUTED}"></div>'
+write("DataHelp.dc.html", menu("Data & Help", f'''<div style="display: flex; align-items: flex-start; gap: 20px">
+{card(section("About") + link_row("help", "User guide", "roulibrr.com/docs") + link_row("info", "Source code", "florianvazelle/Roulibrr") + section("Support") + link_row("alert", "Report an issue") + link_row("bolt", "Suggest a feature") + section("Credits") + link_row("list", "Credits", href="Credits.dc.html"), "flex: 1; gap: 10px")}
+{card(section("Data") + muted("Every rider, ride, workout and route in one file. Map packs are not included.") + f'<div style="display: flex; gap: 10px">{btn("Back up")}{btn("Import a backup", ic="import")}</div>' + rule + '<span style="font-size: 16px">Auto backup</span>' + muted("Saves a backup to a folder after each ride and keeps the last 7 days you rode.") + f'<div>{btn("Choose folder")}</div>' + rule + f'<div style="display: flex; gap: 10px">{btn("Delete history", kind="danger", ic="trash")}{btn("Delete all data", kind="danger", ic="trash")}</div>', "flex: 1; gap: 10px")}
+</div>
+'''))
 
 # Workout editor: one row per block, repeat groups, live totals; wide and 800x480 (593x356 logical)
 def ed_spin(v, w=110):

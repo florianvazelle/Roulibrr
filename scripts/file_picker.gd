@@ -64,6 +64,20 @@ static func open_path(parent: Node, extension: String, on_path: Callable) -> voi
 	dialog.popup_centered_ratio(0.6)
 
 
+## on_folder receives the folder's path, or on Android its content:// tree URI. Not on the web.
+static func open_folder(parent: Node, on_folder: Callable) -> void:
+	var dialog := FileDialog.new()
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.use_native_dialog = true
+	dialog.dir_selected.connect(func(path: String):
+		on_folder.call(path)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	parent.add_child(dialog)
+	dialog.popup_centered_ratio(0.6)
+
+
 ## on_bytes receives (file_name, PackedByteArray). extensions are like ["zwo", "fit"].
 static func open_bytes(parent: Node, extensions: Array, on_bytes: Callable) -> void:
 	if OS.has_feature("web"):

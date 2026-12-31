@@ -29,7 +29,7 @@ CALL=_new_rider timeout 90 godot --disable-vsync -s $C -- profile_picker 1280 72
 - `main*` sets `main_menu.gd._asked`: with 2+ riders Home otherwise jumps to Who's riding? and the shot is blank grey.
 - `report*` uses a synthetic 45 min ride: older saved rides lack `summary.np` and the report errors on them.
 - Plain screens: profile_picker profile_screen devices_screen workouts_screen routes_screen history_screen
-  supported_trainers credits.
+  supported_trainers data_help credits.
 
 ## 2. Upload pictures to the canvas
 

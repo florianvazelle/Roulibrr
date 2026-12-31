@@ -205,6 +205,7 @@ func _save() -> void:
 		Notify.say(tr("Could not save the ride: %s") % error_string(err), "error")
 		return
 	Recorder.discard_current()
+	Notify.say(Backup.auto_run(Profile), "error")
 	UI.go(get_tree(), "history_screen")
 
 

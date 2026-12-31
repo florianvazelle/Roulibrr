@@ -234,8 +234,10 @@ func test_deleting_profiles(t) -> void:
 		p.add_profile("Cleo")
 		p.use_profile("")
 		RouteLibrary.set_favorite("chianti", true)
+		ClimbBests.record("Prologue@1", 20, "sprints.json")
 		t.check(p.delete_profile() and p.active_name() == "Cleo", "first profile deleted, Cleo active")
 		t.check(not FileAccess.file_exists(ROOT + "/rides/r1.json"), "first profile's rides removed")
 		t.check(not FileAccess.file_exists(ROOT + "/route_favorites.json"), "and its favourite routes")
+		t.check(not FileAccess.file_exists(ROOT + "/sprints.json"), "and its sprint bests")
 		t.check(FileAccess.file_exists(ROOT + "/devices.json") and FileAccess.file_exists(ROOT + "/routes/index.json"),
 			"shared devices and routes kept"))

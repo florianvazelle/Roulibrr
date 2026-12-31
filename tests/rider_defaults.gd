@@ -10,6 +10,11 @@ static func use(root: Node) -> void:
 	profile._remove_tree(DIR)
 	DirAccess.make_dir_recursive_absolute(DIR)
 	profile.root = DIR
+	RouteLibrary.import_dir = DIR.path_join("routes")  # what the riders share too: a check may delete all data
+	RidePacks.dir = DIR.path_join("packs")
+	RidePacks._changed()
+	Backup.settings_path = DIR.path_join("auto_backup.json")
+	root.get_node("Trainer").devices_path = DIR.path_join("devices.json")
 	profile.load_profiles()
 	profile.use_profile(profile.active_id)  # points every per-profile file there
 	profile.toured = true

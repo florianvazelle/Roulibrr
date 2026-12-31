@@ -18,8 +18,8 @@ const M_PER_MI := 1609.344
 const MAX_PROFILES := 5
 const NAME_MAX := 20
 ## What one profile owns in its folder. use_profile() must re-point the owner of each entry.
-const PROFILE_FILES := ["profile.json", "ftp_nudge.json", "climbs.json", "workouts.json", "audio.json", "settings.json",
-	"look.json", "route_favorites.json", "rides"]
+const PROFILE_FILES := ["profile.json", "ftp_nudge.json", "climbs.json", "sprints.json", "workouts.json", "audio.json",
+	"settings.json", "look.json", "route_favorites.json", "rides"]
 
 ## Holds profiles.json and the first profile's files; later profiles live in profiles/<id>/.
 var root := "user://"
@@ -35,6 +35,7 @@ var reset_message := ""
 
 
 func _ready() -> void:
+	Backup.recover(root)
 	load_profiles()
 	use_profile(active_id)
 	if OS.has_feature("web"):

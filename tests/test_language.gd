@@ -62,6 +62,7 @@ static func ui_strings() -> Array:
 		_const_strings("res://scenes/ride_report.gd", "ZONE_NAMES"), RiderProfile.LABELS.values(),
 		WorkoutLibrary.EFFORTS, WorkoutLibrary.SORTS, WorkoutLibrary.TABS, RouteLibrary.TABS, RouteLibrary.SORTS, WorkoutLibrary.RACES, ["Any race", "Imported"],
 		_const_strings("res://scenes/routes_screen.gd", "CLIMBING"),
+		["User guide", "Report an issue", "Suggest a feature", "Source code"],  # data_help links
 		_const_strings("res://scenes/workouts_screen.gd", "LENGTHS"),
 		_const_strings("res://scenes/workouts_screen.gd", "MAX_TSS"),
 		["Music", "Ambient", "Cues", "controllable trainer", "power only", "heart rate", "ride controller",
