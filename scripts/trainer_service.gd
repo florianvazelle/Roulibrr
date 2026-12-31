@@ -391,6 +391,7 @@ func use_simulated() -> void:
 ## Scans for one slot (Reconnect) or "any" (Search); a remembered device of that slot connects by itself.
 func scan(kind: String) -> void:
 	_scan_kind = kind
+	_search_until = clock.call() + SEARCH_SECONDS
 	_listen_until = -INF
 	found.clear()
 	_seen = 0
@@ -402,7 +403,6 @@ func scan(kind: String) -> void:
 ## Looks for every kind at once for SEARCH_SECONDS; the rider picks from the list.
 func search() -> void:
 	searched = true
-	_search_until = clock.call() + SEARCH_SECONDS
 	scan("any")
 
 
@@ -539,7 +539,7 @@ func _process(_delta: float) -> void:
 		controller.tick(clock.call())
 	_apply_mode(false)
 	_retry_dropped()
-	if scanning and _scan_kind == "any" and clock.call() >= _search_until:
+	if scanning and clock.call() >= _search_until:
 		stop_search()
 	if recorder and main_device() != null:
 		recorder.set_values(live_values())

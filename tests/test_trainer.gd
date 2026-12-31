@@ -1536,6 +1536,25 @@ func test_search_times_out(t) -> void:
 	service.free()
 
 
+## Reconnect looks for one slot's device: left running, it kept a trainer that dropped later from being listened for.
+func test_reconnect_scan_times_out(t) -> void:
+	var service := _service(t)
+	var now := _clocked(service)
+	var backend: FakeBackend = service.backend
+	backend.picks_device = false
+	_connect(service, "trainer", "9", ["1826"])
+	service.scan("controller")
+	now[0] = 30.0
+	service._process(0.0)
+	t.check(not service.scanning, "stopped after 30 s")
+	backend.scans.clear()
+	backend.disconnected.emit("9")
+	now[0] = 32.0
+	service._process(0.0)
+	t.check(backend.scans == [["any", false]], "listens for the dropped trainer, got %s" % [backend.scans])
+	service.free()
+
+
 func test_search_on_web_picks_into_slot(t) -> void:
 	var service := _service(t)  # chooser backend
 	service.search()
